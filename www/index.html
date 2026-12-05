@@ -1,0 +1,1607 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>
+document.documentElement.dataset.theme = (localStorage.getItem('theme') || 'auto') === 'auto'
+  ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : localStorage.getItem('theme');
+</script>
+<title>一键签到</title>
+<style>
+:root { color-scheme: light; --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); --bg: #f5f6fa; --card: #fff; --text: #1f2330; --sub: #8a90a2; --line: #eceef3; --accent: #5b6cff; --ok: #22b573; --bad: #e5484d; --field: #fafbfc; --okbg: #e3f7ee; --badbg: #fde8e8; --accbg: #eef0ff; --muted: #c4c8d4; }
+html[data-theme="dark"] { color-scheme: dark; --bg: #121419; --card: #1c1f27; --text: #e7e9ee; --sub: #8d93a3; --line: #2a2e38; --accent: #7482ff; --ok: #3ccf8e; --bad: #ff6b6f; --field: #161920; --okbg: #17332a; --badbg: #3a1d20; --accbg: #232845; --muted: #4a4f5c; }
+html { background: var(--bg); min-height: 100%; }
+html { overscroll-behavior: none; }
+body { overflow-x: clip; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; background: var(--bg); color: var(--text); }
+button { font: inherit; border: 0; cursor: pointer; }
+input { font: inherit; }
+header { padding: calc(var(--top) + 14px) 18px 6px; display: flex; align-items: center; gap: 10px; }
+header h1 { flex: 1; }
+h1 { font-size: 22px; margin: 0; }
+.icon-btn { background: var(--card); width: 38px; height: 38px; border-radius: 12px; font-size: 22px; color: var(--accent); }
+#update { margin: 8px 18px 0; padding: 10px 14px; border-radius: 12px; background: var(--accbg); color: var(--accent); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+#update[hidden] { display: none; }
+#updRow { margin: 2px 18px 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); }
+#src { gap: 4px; }
+#src button { flex: none; padding: 6px 10px; border-radius: 9px; font-size: 13px; }
+#checkBtn { margin-left: auto; }
+#signAll { display: block; width: calc(100% - 36px); margin: 12px 18px 16px; padding: 16px; border-radius: 16px; background: var(--accent); color: #fff; font-size: 18px; font-weight: 600; transition: transform .1s, opacity .2s; }
+#signAll:active { transform: scale(.98); }
+#signAll:disabled { opacity: .6; }
+#list { padding: 0 18px calc(var(--bottom) + 24px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.card { background: var(--card); border-radius: 14px; padding: 14px 14px 12px 16px; }
+.card .row { display: flex; align-items: center; gap: 6px; }
+.card .row + .row { margin-top: 10px; }
+.card .link { justify-self: start; max-width: 100%; min-width: 0; font-size: 13px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme { margin: 4px 18px 12px; }
+.seg.theme button { padding: 7px 4px; font-size: 13px; }
+.ver { text-align: center; color: var(--sub); font-size: 12px; padding: 0 0 calc(var(--bottom) + 16px); }
+.card .main { flex: 1; min-width: 0; }
+.card .name { font-weight: 600; }
+.card .info { font-size: 13px; color: var(--sub); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { font-size: 12px; padding: 4px 9px; border-radius: 99px; background: var(--line); color: var(--sub); white-space: nowrap; }
+.chip.ok { background: var(--okbg); color: var(--ok); }
+.chip.bad { background: var(--badbg); color: var(--bad); }
+.chip.wait { background: var(--accbg); color: var(--accent); }
+.small-btn { background: var(--line); color: var(--text); padding: 6px 10px; border-radius: 9px; font-size: 13px; transition: transform .1s, background .2s; }
+.small-btn:active { transform: scale(.94); }
+.small-btn.ok { background: var(--okbg); color: var(--ok); }
+
+.mask { position: fixed; inset: 0; background: rgba(15,18,30,.35); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 10; }
+.mask.open { opacity: 1; pointer-events: auto; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88vh; background: var(--card); border-radius: 18px 18px 0 0; transform: translateY(100%); transition: transform .16s ease-out; z-index: 11; display: flex; flex-direction: column; }
+.sheet.open { transform: none; }
+.sheet .head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.sheet .head b { flex: 1; font-size: 17px; }
+.sheet .body { overflow-y: auto; padding: 12px 16px; }
+.sheet .foot { display: flex; gap: 10px; padding: 10px 16px calc(var(--bottom) + 12px); border-top: 1px solid var(--line); }
+.foot button { flex: 1; padding: 13px; border-radius: 12px; background: var(--line); font-weight: 600; }
+.foot .primary { background: var(--accent); color: #fff; }
+label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 6px; }
+.field { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--text); outline: none; }
+.field:focus { border-color: var(--accent); }
+.pw { position: relative; }
+.pw .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; padding: 6px; color: var(--sub); }
+.type-line { font-size: 13px; color: var(--accent); margin-top: 6px; min-height: 18px; }
+.type-line.bad { color: var(--bad); }
+.type-line:empty { display: none; }
+.seg { display: flex; gap: 8px; }
+.seg button { flex: 1; padding: 10px 4px; border-radius: 10px; background: var(--line); font-size: 14px; }
+.seg button.on { background: var(--accent); color: #fff; }
+.seg[hidden], #modelTools[hidden] { display: none; }
+.alt-row { display: flex; gap: 8px; margin-top: 8px; }
+.alt-row .field { flex: 1; }
+.alt-row button { padding: 0 12px; border-radius: 10px; background: var(--line); color: var(--sub); font-size: 18px; }
+.add-alt { margin-top: 8px; padding: 4px 0; background: none; color: var(--accent); font-size: 14px; }
+.row-web { display: flex; align-items: center; gap: 10px; }
+.row-web .type-line { margin-top: 8px; color: var(--ok); }
+.chip:empty { display: none; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.group[hidden] { display: none; }
+.gtitle { font-size: 13px; color: var(--sub); margin: 0 2px -4px; }
+.card .links { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ibtn { padding: 6px 9px; border-radius: 8px; background: var(--line); color: var(--text); font-size: 12px; flex: 0 0 auto; transition: transform .1s; }
+.ibtn:active { transform: scale(.92); }
+.ibtn[hidden] { display: none; }
+.danger { background: var(--badbg); color: var(--bad); padding: 6px 10px; border-radius: 9px; font-size: 13px; }
+
+.cap { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.cap:last-child { border-bottom: 0; }
+.cap .t { font-weight: 600; font-size: 16px; margin-bottom: 8px; }
+.cap .t span { color: var(--sub); font-weight: 400; font-size: 13px; margin-left: 6px; }
+.cap .row { display: flex; gap: 10px; align-items: center; }
+.cap img { height: 56px; min-width: 140px; border-radius: 8px; background: var(--line); }
+.cap .err { color: var(--bad); font-size: 13px; margin-top: 6px; }
+
+#search { margin: 10px 16px 0; width: calc(100% - 32px); }
+.model { padding: 11px 0; border-bottom: 1px solid var(--line); }
+.model .mh { display: flex; align-items: flex-start; gap: 8px; }
+.model .mn { flex: 1; font-size: 14px; font-weight: 600; word-break: break-all; }
+.star { background: none; padding: 0 4px; font-size: 20px; line-height: 1; color: var(--muted); }
+.star.on { color: #f5a524; }
+.filters { display: flex; gap: 8px; margin: 10px 16px 0; }
+.filters[hidden] { display: none; }
+.filters button { flex: 1; padding: 8px 4px; border-radius: 10px; background: var(--line); font-size: 14px; }
+.filters button.on { background: var(--accent); color: #fff; }
+.filters .fav { flex: 0 0 auto; padding: 8px 12px; }
+#siteSearch { display: block; width: calc(100% - 36px); margin: 0 18px; }
+#siteFilters { margin: 10px 18px 16px; }
+.card .star { align-self: flex-start; }
+.vendors { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 16px 0; }
+.vendors[hidden] { display: none; }
+.vendors button { padding: 5px 10px; border-radius: 99px; background: var(--line); font-size: 13px; }
+.vendors button.on { background: var(--accbg); color: var(--accent); font-weight: 600; }
+.model .mp { font-size: 13px; color: var(--sub); margin-top: 4px; }
+.model .ms { font-size: 13px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.green { background: #22b573; } .dot.cyan { background: #22a6c8; } .dot.yellow { background: #f5a524; } .dot.red { background: #e5484d; }
+.tabs { margin: 10px 16px 0; }
+.log { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.log .lt { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
+.log .lt span:last-child { color: var(--sub); font-weight: 400; font-size: 12px; white-space: nowrap; }
+.log .ld { color: var(--sub); margin-top: 3px; word-break: break-all; }
+.log.bad .ld { color: var(--bad); }
+#keyBody .gtitle { margin: 14px 0 0; }
+#keyBody .gtitle:first-child { margin-top: 2px; }
+.keyrow[hidden] { display: none; }
+.keyrow { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.keyrow .main { flex: 1; min-width: 0; }
+.keyrow .kt { font-size: 14px; font-weight: 600; }
+.keyrow .ks { font-size: 13px; color: var(--sub); margin-top: 3px; word-break: break-all; }
+.keyrow.sub { padding: 8px 0 8px 14px; }
+.empty { color: var(--sub); text-align: center; padding: 30px 0; }
+
+.hint { color: var(--sub); text-align: center; padding: 40px 0; }
+.dialog { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20; background: rgba(15,18,30,.35); }
+.dialog.open { display: flex; }
+.dialog .box { background: var(--card); border-radius: 16px; width: 80%; max-width: 320px; padding: 18px; }
+.dialog .box p { margin: 0 0 16px; }
+.dialog .pw { margin-bottom: 16px; }
+.dialog .row { display: flex; gap: 10px; }
+.dialog .row button { flex: 1; padding: 11px; border-radius: 10px; background: var(--line); }
+.dialog .row .del { background: var(--bad); color: #fff; }
+.dialog .row .primary { background: var(--accent); color: #fff; }
+.dialog .row .primary:disabled { opacity: .4; }
+.dialog .check { display: flex; gap: 8px; align-items: center; margin: 0 0 16px; color: var(--text); font-size: 14px; }
+.ckhelp { background: var(--field); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; font-size: 13px; color: var(--sub); }
+.ckhelp ol { margin: 0; padding-left: 18px; }
+.ckhelp li { margin: 3px 0; }
+.ckhelp .ckbtns { display: flex; gap: 8px; margin-top: 10px; }
+.ckhelp .ckbtns button { flex: 1; }
+.ckhelp .ckhint { margin: 8px 0 0; font-size: 12px; }
+</style>
+</head>
+<body>
+<header><h1>一键签到</h1><button class="icon-btn" id="addBtn">＋</button></header>
+<div id="updRow"><span>更新</span><div class="seg" id="src"><button data-s="gitee">Gitee</button><button data-s="github">GitHub</button></div><button class="small-btn" id="checkBtn">检查更新</button></div>
+<div id="update" hidden><span>有新版本</span><button class="small-btn" id="updBtn">更新</button></div>
+<button id="signAll">全部签到</button>
+<input class="field" id="siteSearch" placeholder="搜站点">
+<div class="filters" id="siteFilters"><button data-f="all" class="on">全部</button><button data-f="sign">签到</button><button data-f="view">仅查看</button><button class="fav" id="siteFav">★ 收藏</button></div>
+<div id="list"></div>
+<div class="seg theme" id="theme"><button data-t="auto">跟随系统</button><button data-t="light">浅色</button><button data-t="dark">深色</button></div>
+<div class="seg theme"><button id="exportBtn" data-label="导出站点">导出站点</button><button id="importBtn" data-label="导入站点">导入站点</button></div>
+<input type="file" id="importFile" hidden>
+<div class="seg theme"><button id="relayBtn">官方转接</button></div>
+<div class="ver" id="ver"></div>
+
+<div class="mask" id="mask"></div>
+
+<div class="sheet" id="editSheet">
+  <div class="head"><b id="editTitle">添加站点</b><button class="danger" id="delBtn">删除</button></div>
+  <div class="body">
+    <label>名称</label><input class="field" id="fName" placeholder="选填">
+    <label>类型</label>
+    <div class="seg" id="kind"><button data-k="sign">签到</button><button data-k="view">仅查看</button></div>
+    <label>网址</label><input class="field" id="fUrl" inputmode="url" autocapitalize="off">
+    <div class="type-line" id="fType"></div>
+    <div id="alts"></div>
+    <button class="add-alt" id="addAlt">＋ 添加备用网址</button>
+    <div id="loginBox">
+      <div id="credBox">
+        <label id="fUserLabel">账号</label><input class="field" id="fUser" autocapitalize="off">
+        <label>密码</label>
+        <div class="pw"><input class="field" id="fPass" type="password"><button class="eye" id="eye">👁</button></div>
+      </div>
+      <div class="row-web"><button class="add-alt" id="webLogin">没有账号密码？在 App 里登录</button><span class="type-line" id="webState"></span></div>
+    </div>
+    <div><label>密钥</label><input class="field" id="fKey" autocapitalize="off" autocomplete="off" placeholder="选填"></div>
+    <label>调用地址</label><input class="field" id="fApi" inputmode="url" autocapitalize="off" placeholder="选填，空着就用网址加 /v1">
+    <label>模型监控网址</label><input class="field" id="fMonitor" inputmode="url" autocapitalize="off" placeholder="选填">
+    <div id="priceBox"><label>模型价格网址</label><input class="field" id="fPrice" inputmode="url" autocapitalize="off" placeholder="选填"></div>
+  </div>
+  <div class="foot"><button data-close>取消</button><button class="primary" id="saveBtn">保存</button></div>
+</div>
+
+<div class="sheet" id="capSheet">
+  <div class="head"><b>填验证码</b></div>
+  <div class="body" id="capBody"></div>
+  <div class="foot"><button data-close>取消</button><button class="primary" id="capSubmit">签到</button></div>
+</div>
+
+<div class="sheet" id="modelSheet" style="height:88vh">
+  <div class="head"><b id="modelTitle"></b><button class="small-btn" id="modelRefresh">刷新</button><button class="small-btn" data-close>收起</button></div>
+  <div class="seg tabs" id="modelTabs"><button data-t="models" class="on">模型</button><button data-t="logs">日志</button></div>
+  <div id="modelTools">
+    <input class="field" id="search" placeholder="搜模型">
+    <div class="filters" id="filters"><button data-f="all" class="on">全部</button><button data-f="per">按次</button><button data-f="token">按量</button><button class="fav" id="favOnly">★ 收藏</button></div>
+    <div class="vendors" id="vendors"></div>
+  </div>
+  <div class="body" id="modelBody"></div>
+  <div class="filters" id="logFilter" hidden><button data-f="all" class="on">全部</button><button data-f="ok">成功</button><button data-f="bad">失败</button></div>
+  <div class="body" id="logBody" hidden></div>
+</div>
+
+<div class="sheet" id="relaySheet">
+  <div class="head"><b>官方转接</b><button class="small-btn" id="relayPower">开启</button><button class="small-btn" data-close>收起</button></div>
+  <div class="body" id="relayBody" hidden>
+    <div class="keyrow"><div class="main"><div class="kt">调用地址</div><div class="ks" id="relayUrl"></div></div><button class="small-btn" id="relayUrlCopy">复制</button></div>
+    <div class="keyrow"><div class="main"><div class="kt">密钥</div><div class="ks" id="relayKey"></div></div><button class="small-btn" id="relayKeyCopy">复制</button></div>
+    <label>官方转接</label>
+    <div class="keyrow"><div class="main"><div class="kt">GPT</div><div class="ks" id="relayGpt"></div></div><button class="small-btn" id="relayGptAdd" hidden>添加</button><button class="small-btn" id="relayGptBtn">登录</button></div>
+    <div id="relayGptList"></div>
+    <div class="keyrow"><div class="main"><div class="kt">Gemini · 反重力</div><div class="ks" id="relayAgy"></div></div><button class="small-btn" id="relayAgyAdd" hidden>添加</button><button class="small-btn" id="relayAgyBtn">登录</button></div>
+    <div id="relayAgyList"></div>
+    <label>页面转接</label>
+    <div class="keyrow"><div class="main"><div class="kt">Gemini · AI Studio</div><div class="ks" id="relayPg"></div></div><button class="small-btn" id="relayPgAdd" hidden>添加</button><button class="small-btn" id="relayPgBtn">登录</button></div>
+    <div id="relayPgList"></div>
+    <div class="keyrow"><div class="main"><div class="kt">Gemini · 网页版</div><div class="ks" id="relayWeb"></div></div><button class="small-btn" id="relayWebAdd" hidden>添加</button><button class="small-btn" id="relayWebBtn">登录</button></div>
+    <div id="relayWebList"></div>
+    <div class="keyrow" id="relayHiddenRow"><div class="main"><div class="kt">用不了的模型</div><div class="ks" id="relayHidden"></div></div><button class="small-btn" id="relayRecheck">重新检查</button></div>
+    <label>并发</label>
+    <div class="seg" id="relayParallel"><button data-v="1">1 个</button><button data-v="2">2 个</button><button data-v="3">3 个</button></div>
+    <label>间隔</label>
+    <div class="seg" id="relayGap"><button data-v="0">不等</button><button data-v="3">3 秒</button><button data-v="5">5 秒</button><button data-v="10">10 秒</button></div>
+    <label>每日上限</label>
+    <div class="seg" id="relayCap"><button data-v="50">50 次</button><button data-v="100">100 次</button><button data-v="200">200 次</button><button data-v="0">不限</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="keySheet">
+  <div class="head"><b id="keyTitle"></b><button class="small-btn" id="keyRefresh">刷新</button><button class="small-btn" data-close>收起</button></div>
+  <div class="body" id="keyBody"></div>
+</div>
+
+
+<div class="dialog" id="pwDialog"><div class="box"><p id="pwTitle"></p><div class="pw"><input class="field" id="pwInput" type="password" autocomplete="off"><button class="eye" id="pwEye">👁</button></div><div class="row"><button id="pwNo">取消</button><button class="primary" id="pwYes">确定</button></div></div></div>
+<div class="dialog" id="cookieDialog"><div class="box">
+  <p id="ckTitle"></p>
+  <div class="ckhelp"><ol>
+    <li>手机装火狐 Firefox 浏览器（Chrome 装不了插件）</li>
+    <li>火狐里装 Cookie-Editor（点下面「装插件」，页面里选 Firefox）</li>
+    <li>用火狐打开上面标题里的网站，登录谷歌，<b>人停在这个页面</b></li>
+    <li>就在这个页面点插件 Cookie-Editor → 底部 Export → 选 JSON，自动复制</li>
+    <li>回来长按下面的框粘贴</li>
+  </ol><div class="ckbtns"><button class="small-btn" id="ckOpen" data-label="打开网站">打开网站</button><button class="small-btn" id="ckPlugin" data-label="装插件">装插件</button></div><p class="ckhint">点按钮会复制网址，可粘到火狐打开</p></div>
+  <div class="pw"><input class="field" id="ckInput" type="password" autocomplete="off"><button class="eye" id="ckEye">👁</button></div>
+  <div class="row"><button id="ckNo">取消</button><button class="primary" id="ckYes">确定</button></div>
+</div></div>
+<div class="dialog" id="riskDialog"><div class="box">
+  <p id="riskText"></p>
+  <label class="check"><input type="checkbox" id="riskOk">我知道可能被封号，后果自己承担</label>
+  <div class="row"><button id="riskNo">取消</button><button class="primary" id="riskYes" disabled></button></div>
+</div></div>
+<div class="dialog" id="dialog"><div class="box"><p id="dialogText"></p><div class="row"><button id="dlgNo">取消</button><button class="del" id="dlgYes">删除</button></div></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let sites = [];
+let saving = Promise.resolve();
+function sealed(k, v) {
+  const text = JSON.stringify(v);
+  saving = saving.then(() => Capacitor.nativePromise('AppTools', 'seal', { text })).then(r => localStorage.setItem(k, 'enc:' + r.text)).catch(() => {});
+}
+async function unsealed(k, empty) {
+  const v = localStorage.getItem(k);
+  if (!v) return empty;
+  if (!v.startsWith('enc:')) return JSON.parse(v);
+  try {
+    return JSON.parse((await Capacitor.nativePromise('AppTools', 'unseal', { text: v.slice(4) })).text);
+  } catch {
+    localStorage.setItem(k + '_bad', v);
+    return empty;
+  }
+}
+const save = () => sealed('sites', sites);
+const trimUrl = u => u.trim().replace(/\/+$/, '');
+const apiBase = s => s.api || s.url;
+const fmt = n => String(Number(Number(n).toFixed(4)));
+
+async function req(url, { method = 'GET', headers = {}, body } = {}) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
+  let j = {};
+  try { j = await r.json(); } catch {}
+  return { status: r.status, j };
+}
+
+// ---------- 各类站点的签到方式 ----------
+const currencyCache = {};
+async function currency(base) {
+  if (!currencyCache[base]) {
+    const d = (await req(base + '/api/status')).j.data || {};
+    const t = d.quota_display_type;
+    currencyCache[base] =
+      t === 'CNY' ? { sym: '¥', rate: d.usd_exchange_rate || 1, unit: d.quota_per_unit || 500000 } :
+      t === 'CUSTOM' ? { sym: d.custom_currency_symbol || '', rate: d.custom_currency_exchange_rate || 1, unit: d.quota_per_unit || 500000 } :
+      { sym: '$', rate: 1, unit: d.quota_per_unit || 500000 };
+  }
+  return currencyCache[base];
+}
+const money = (c, quota) => c.sym + fmt(quota / c.unit * c.rate);
+
+const A = {
+  newapi: {
+    headers: s => ({ 'New-Api-User': String(s.uid || ''), ...(s.access ? { Authorization: 'Bearer ' + s.access } : {}) }),
+    async login(s) {
+      const tk = await turnstileToken(s);
+      const { j } = await req(s.url + '/api/user/login' + (tk ? '?turnstile=' + encodeURIComponent(tk) : ''), { method: 'POST', body: { username: s.user, password: s.pass } });
+      if (!j.success) throw new Error(j.message || '登录失败');
+      if (j.data && j.data.require_2fa) throw new Error('这个账号开了两步验证，暂不支持');
+      s.uid = j.data.id ?? (j.data.user && j.data.user.id);
+      s.access = j.data.access_token || '';
+      save();
+    },
+    // 新版后台登录凭证只管 15 分钟，过期后拿 30 天的续期 cookie 换新的，不用再过人机验证
+    async refresh(s) {
+      const o = new URL(s.url).origin;
+      const { j } = await req(o + '/api/user/auth/refresh', { method: 'POST', headers: { Origin: o, Referer: o + '/' } });
+      if (!j.success || !j.data || !j.data.access_token) return false;
+      s.access = j.data.access_token;
+      save();
+      return true;
+    },
+    async status(s) {
+      const { j } = await call(s, '/api/user/checkin');
+      if (!j.success) throw new Error(j.message || '查不到签到状态');
+      const d = j.data;
+      if (!d.stats.checked_in_today && d.eligibility && !d.eligibility.can_checkin) throw new Error(d.eligibility.reason || '暂时不能签到');
+      const last = (d.stats.records || []).reduce((a, r) => !a || r.checkin_date > a.checkin_date ? r : a, null);
+      const got = d.stats.checked_in_today && last ? '+' + money(await currency(s.url), last.quota_awarded) : '';
+      return { done: d.stats.checked_in_today, captcha: d.captcha_enabled, got };
+    },
+    async balance(s) {
+      const { j } = await call(s, '/api/user/self');
+      return j.success ? '余额 ' + money(await currency(s.url), j.data.quota) : '';
+    },
+    async captcha(s) {
+      const { j } = await call(s, '/api/user/checkin/captcha');
+      if (!j.success) throw new Error(j.message || '拿不到验证码');
+      return { id: j.data.captcha_id, img: j.data.image_base64, numeric: true };
+    },
+    async sign(s, c) {
+      const tk = await turnstileToken(s);
+      let q = c ? '?captcha_id=' + encodeURIComponent(c.id) + '&captcha_answer=' + encodeURIComponent(c.answer) : '';
+      if (tk) q += (q ? '&' : '?') + 'turnstile=' + encodeURIComponent(tk);
+      const { j } = await call(s, '/api/user/checkin' + q, { method: 'POST' });
+      if (!j.success) throw new Error(j.message || '签到失败');
+      return '+' + money(await currency(s.url), j.data.quota_awarded);
+    },
+  },
+
+  panel: {
+    headers: s => ({ Authorization: 'Bearer ' + (s.token || '') }),
+    err: (j, fallback) => new Error(typeof j.detail === 'string' ? j.detail : fallback),
+    async login(s) {
+      const { j } = await req(s.url + '/api/auth/login', { method: 'POST', body: { username: s.user, password: s.pass } });
+      if (!j.token) throw A.panel.err(j, '登录失败');
+      s.token = j.token; save();
+    },
+    async status(s) {
+      const { status, j } = await call(s, '/api/checkin/status');
+      if (status !== 200) throw A.panel.err(j, '查不到签到状态');
+      if (!j.checked_today && j.verify && j.verify.enabled && j.verify.provider === 'cloudflare') throw new Error('这个站要人机验证，请去网页签');
+      return { done: j.checked_today, captcha: !!(j.verify && j.verify.enabled), code: j.code_enabled };
+    },
+    async balance(s) {
+      const { j } = await call(s, '/api/auth/me');
+      return j.quota !== undefined ? '余额 ¥' + fmt(j.quota) : '';
+    },
+    async captcha(s) {
+      const { j } = await call(s, '/api/captcha');
+      if (!j.captcha_id) throw A.panel.err(j, '拿不到验证码');
+      const img = j.image_url ? new URL(j.image_url, s.url).href : 'data:' + (j.content_type || 'image/png') + ';base64,' + j.image_base64;
+      return { id: j.captcha_id, img };
+    },
+    async sign(s, c = {}) {
+      const { status, j } = await call(s, '/api/checkin', { method: 'POST', body: { code: c.code || '', captcha_id: c.id || '', captcha_answer: c.answer || '', cf_token: '' } });
+      if (status !== 200) throw A.panel.err(j, '签到失败');
+      if (c.code) { s.code = c.code; save(); }
+      return '+¥' + fmt(j.reward);
+    },
+  },
+
+  imgsite: {
+    headers: s => ({ Authorization: 'Bearer ' + (s.token || '') }),
+    async login(s) {
+      const { j } = await req(s.url + '/api/login', { method: 'POST', body: { email: s.user, password: s.pass, remember_me: 30 } });
+      if (!j.token) throw new Error(j.error || j.message || '登录失败');
+      s.token = j.token; save();
+    },
+    async status(s) {
+      const { status, j } = await call(s, '/api/user/checkin/status');
+      if (status !== 200) throw new Error(j.error || j.message || '查不到签到状态');
+      const today = j.days.find(d => d.day === j.current_day);
+      return { done: today.checked };
+    },
+    async balance(s) {
+      const { j } = await call(s, '/api/user/profile');
+      return j.user ? '剩余 ' + j.user.points + ' 点' : '';
+    },
+    async sign(s) {
+      const { status, j } = await call(s, '/api/user/checkin', { method: 'POST' });
+      if (status !== 200) throw new Error(j.error || j.message || '签到失败');
+      return j.amount !== undefined ? '+' + j.amount + ' 点' : '';
+    },
+  },
+
+  wallet: {
+    headers: () => ({}),
+    async login() { throw new Error('点「编辑」在 App 里登录'); },
+    async wallet(s) {
+      const { status, j } = await call(s, '/api/me');
+      if (status !== 200) throw new Error(j.error || j.message || '查不到签到状态');
+      return j.wallet || j;
+    },
+    async status(s) {
+      const w = await A.wallet.wallet(s);
+      return { done: !w.dailyAvailable && !w.hourlyAvailable };
+    },
+    async balance(s) {
+      return '余额 ' + fmt((await A.wallet.wallet(s)).balance);
+    },
+    async models(s) {
+      const { status, j } = await call(s, '/api/models/status');
+      if (status !== 200) throw new Error(j.message || '拿不到模型');
+      return j;
+    },
+    async sign(s) {
+      const w = await A.wallet.wallet(s);
+      let got = 0;
+      for (const kind of ['daily', 'hourly']) {
+        if (!w[kind + 'Available']) continue;
+        const { status, j } = await call(s, '/api/wallet/claim/' + kind, { method: 'POST' });
+        if (status !== 200) throw new Error(j.error || j.message || '领取失败');
+        got += j.claimed || 0;
+      }
+      return '+' + fmt(got);
+    },
+  },
+};
+
+const logins = new Map();
+async function call(s, path, opt = {}) {
+  const ad = A[s.type];
+  const go = () => req(s.url + path, { ...opt, headers: ad.headers(s) });
+  let r = await go();
+  if (r.status === 401) {
+    if (s.web && !s.pass) throw new Error('登录过期');
+    if (!logins.has(s)) logins.set(s, (async () => {
+      if (ad.refresh && await ad.refresh(s).catch(() => false)) return;
+      await ad.login(s);
+    })().finally(() => logins.delete(s)));
+    await logins.get(s);
+    r = await go();
+  }
+  return r;
+}
+
+// 要人机验证的站：在站点域名上渲染真验证框拿 token（sitekey 从 /api/status 取，缓存）
+let cfTokens = {};
+async function cfKeyOf(s) {
+  if (s.cfKey === undefined) {
+    try {
+      const d = (await req(s.url + '/api/status')).j.data || {};
+      s.cfKey = d.turnstile_check ? (d.turnstile_site_key || '') : '';
+      save();
+    } catch { return ''; }
+  }
+  return s.cfKey;
+}
+// 全部签到前：把所有要人机验证的站，一次性叠在一个能滚的弹窗里让用户一起过
+async function collectTurnstile(list) {
+  const need = [];
+  for (const s of list) {
+    if (s.type !== 'newapi') continue;
+    if (await cfKeyOf(s)) need.push({ url: s.url, sitekey: s.cfKey, name: s.name });
+  }
+  if (!need.length) return;
+  const tokens = await Capacitor.nativePromise('AppTools', 'turnstile', { sites: need });
+  if (tokens) for (const u in tokens) cfTokens[u] = tokens[u];
+}
+async function turnstileToken(s) {
+  if (cfTokens[s.url]) { const t = cfTokens[s.url]; delete cfTokens[s.url]; return t; }
+  if (!await cfKeyOf(s)) return '';
+  const tokens = await Capacitor.nativePromise('AppTools', 'turnstile', { url: s.url, sitekey: s.cfKey, name: s.name });
+  const token = tokens && tokens[s.url];
+  if (!token) throw new Error('人机验证没过，再试一次');
+  return token;
+}
+
+// ---------- 站点列表 ----------
+const groupOf = s => $(s.view ? 'gView' : 'gSign');
+let siteKind = 'all', siteFavOnly = false;
+function updateGroups() {
+  const q = $('siteSearch').value.trim().toLowerCase();
+  for (const s of sites) {
+    const el = $('c_' + s.id);
+    if (el) el.hidden = !(s.name + ' ' + [s.url, ...(s.alts || [])].join(' ')).toLowerCase().includes(q) ||
+      (siteFavOnly && !s.fav) || (siteKind === 'sign' && s.view) || (siteKind === 'view' && !s.view);
+  }
+  for (const g of ['gSign', 'gView']) if ($(g)) $(g).hidden = ![...$(g).querySelectorAll('.card')].some(c => !c.hidden);
+}
+$('siteSearch').oninput = updateGroups;
+for (const b of $('siteFilters').querySelectorAll('[data-f]')) b.onclick = () => {
+  siteKind = b.dataset.f;
+  for (const x of $('siteFilters').querySelectorAll('[data-f]')) x.classList.toggle('on', x === b);
+  updateGroups();
+};
+$('siteFav').onclick = () => {
+  siteFavOnly = !siteFavOnly;
+  $('siteFav').classList.toggle('on', siteFavOnly);
+  updateGroups();
+};
+function renderList() {
+  const box = document.createElement('div');
+  box.id = 'list';
+  if (!sites.length) box.innerHTML = '<div class="hint">点右上角 ＋ 添加站点</div>';
+  else {
+    box.innerHTML = '<div class="group" id="gSign"><div class="gtitle">签到</div></div><div class="group" id="gView"><div class="gtitle">仅查看</div></div>';
+    for (const s of sites) box.querySelector(s.view ? '#gView' : '#gSign').appendChild(makeCard(s));
+  }
+  $('list').replaceWith(box);
+  updateGroups();
+}
+function makeCard(s) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.id = 'c_' + s.id;
+  el.innerHTML = '<div class="row"><div class="main"><div class="name"></div><div class="info"></div></div><span class="chip"></span><button class="star">☆</button></div>' +
+    '<div class="row"><div class="links"></div><button class="ibtn topup" hidden>充值</button><button class="ibtn models">模型</button><button class="ibtn edit">编辑</button></div>';
+  el.querySelector('.name').textContent = s.name;
+  const star = el.querySelector('.star');
+  star.classList.toggle('on', !!s.fav);
+  star.textContent = s.fav ? '★' : '☆';
+  star.onclick = e => {
+    e.stopPropagation();
+    s.fav = !s.fav;
+    save();
+    star.classList.toggle('on', s.fav);
+    star.textContent = s.fav ? '★' : '☆';
+    if (siteFavOnly) updateGroups();
+  };
+  for (const u of [s.url, ...(s.alts || [])]) {
+    const a = document.createElement('span');
+    a.className = 'link';
+    a.textContent = u.replace(/^https?:\/\//, '') + ' ↗';
+    a.onclick = e => { e.stopPropagation(); openBrowser(u); };
+    el.querySelector('.links').appendChild(a);
+  }
+  el.querySelector('.topup').hidden = !topupUrl[s.id];
+  el.querySelector('.topup').onclick = e => { e.stopPropagation(); openBrowser(topupUrl[s.id]); };
+  el.querySelector('.models').hidden = !(s.type === 'newapi' || (s.type === 'panel' && s.price) || (s.type === 'wallet' && canLogin(s)) || s.key);
+  el.querySelector('.models').onclick = e => { e.stopPropagation(); openModels(s); };
+  el.querySelector('.edit').onclick = e => { e.stopPropagation(); openEdit(s); };
+  el.querySelector('.chip').onclick = async e => {
+    const t = e.target.textContent;
+    if (t === '去登录') {
+      e.stopPropagation();
+      return webLoginSite(s);
+    }
+    if (t === '去签到' && s.type !== 'newapi') {
+      e.stopPropagation();
+      return openBrowser(s.url);
+    }
+    if (s.view || (t !== '未签' && t !== '出错' && t !== '去签到')) return;
+    e.stopPropagation();
+    await signOne(s);
+    if (pending.some(p => p.s === s)) openCaptcha();
+  };
+  el.onclick = () => pending.some(p => p.s === s) ? openCaptcha() : showInfo(s);
+  return el;
+}
+const openBrowser = url => Capacitor.nativePromise('AppTools', 'open', { url });
+function setCard(s, chip, cls = '', info) {
+  const el = $('c_' + s.id);
+  if (!el) return;
+  const c = el.querySelector('.chip');
+  c.textContent = chip;
+  c.className = 'chip ' + cls;
+  if (info !== undefined) el.querySelector('.info').textContent = info;
+}
+const canLogin = s => A[s.type] && (s.web || (s.user && s.pass));
+const failed = (s, e) => e.message === '登录过期' ? setCard(s, '去登录', 'wait', '登录过期')
+  : /人机|turnstile|请去网页签|cloudflare/i.test(e.message) ? setCard(s, '去签到', 'wait', s.type === 'newapi' ? '要人机验证，点「去签到」' : '有人机验证，去网页手动签到')
+  : setCard(s, '出错', 'bad', e.message);
+function applyWeb(s, store) {
+  let user = null;
+  try { user = JSON.parse(store.user || 'null'); } catch {}
+  Object.assign(s, { web: true, uid: user && user.id, token: store.token || store.checkin_token || '' });
+  delete s.access;
+}
+async function webLoginSite(s) {
+  const { storage, key } = await Capacitor.nativePromise('AppTools', 'webLogin', { url: s.url, scan: s.type === 'wallet' ? KEY_SCAN : undefined, optional: true });
+  const store = JSON.parse(JSON.parse(storage) || 'null');
+  if (!store) return;
+  applyWeb(s, store);
+  const k = JSON.parse(key || 'null');
+  if (k && !s.key) s.key = k;
+  save();
+  $('c_' + s.id).replaceWith(makeCard(s));
+  updateGroups();
+  refreshSite(s);
+}
+
+const today = () => new Date().toDateString();
+const withToday = (s, balance) => [balance, s.got && s.got.day === today() ? '今日 ' + s.got.amount : ''].filter(Boolean).join(' · ');
+async function signed(s, got) {
+  s.got = { day: today(), amount: got };
+  save();
+  setCard(s, '已签 ✓', 'ok', withToday(s, await A[s.type].balance(s).catch(() => '')));
+}
+async function keyBalance(s) {
+  const { status, j } = await req(apiBase(s) + '/user/balance', { headers: { Authorization: 'Bearer ' + s.key } });
+  if (status === 401) throw new Error('密钥不对或已失效');
+  if (status === 404) return '';
+  if (!j.balance_infos) throw new Error('查余额失败（' + status + '）');
+  const b = j.balance_infos[0];
+  return '余额 ' + (b ? (b.currency === 'USD' ? '$' : '¥') + fmt(b.total_balance) : '¥0');
+}
+const RELAY_URL = 'http://127.0.0.1:8317';
+async function refreshSite(s) {
+  if (s.url === RELAY_URL) {
+    const st = await Capacitor.nativePromise('AppTools', 'relayState');
+    return setCard(s, st.running ? '运行中' : '没开', st.running ? 'ok' : '', '');
+  }
+  if (s.key && (s.type === 'other' || (s.view && !canLogin(s)))) keyBalance(s).then(t => setCard(s, s.view ? '' : '需手动签', '', t), e => setCard(s, '出错', 'bad', e.message));
+  if (s.view) {
+    if (!canLogin(s)) return;
+    try {
+      setCard(s, '', '', await A[s.type].balance(s));
+      if (!(s.id in topupUrl)) checkTopup(s);
+    } catch (e) { failed(s, e); }
+    return;
+  }
+  if (!canLogin(s)) return setCard(s, s.type === 'other' ? '需手动签' : '去登录', s.type === 'other' ? '' : 'wait', '');
+  setCard(s, '查询中', 'wait');
+  try {
+    const st = await A[s.type].status(s);
+    if (st.got) s.got = { day: today(), amount: st.got };
+    setCard(s, st.done ? '已签 ✓' : '未签', st.done ? 'ok' : '', withToday(s, await A[s.type].balance(s)));
+    if (!(s.id in topupUrl)) checkTopup(s);
+    return st;
+  } catch (e) { failed(s, e); }
+}
+
+// ---------- 充值、密钥、邀请 ----------
+const apiSites = {}, topupUrl = {};
+function apiSite(s) {
+  if (s.type === 'newapi') return canLogin(s) ? s : null;
+  if (s.type !== 'panel' || !s.price || !s.pass) return null;
+  return apiSites[s.id] ||= { id: s.id + '_api', type: 'newapi', url: s.price, user: s.user, pass: s.pass };
+}
+async function checkTopup(s) {
+  topupUrl[s.id] = s.type === 'imgsite' ? s.url + '/recharge' : '';
+  const a = apiSite(s);
+  if (a) {
+    try {
+      const { j } = await call(a, '/api/user/topup/info');
+      const d = j.success && j.data;
+      const on = d && Object.entries(d).some(([k, v]) => /^enable_.*topup$/.test(k) && v === true);
+      topupUrl[s.id] = (d && d.topup_link) || (on ? a.url + '/console/topup' : '');
+    } catch { return; }
+  }
+  const el = $('c_' + s.id);
+  if (el) el.querySelector('.topup').hidden = !topupUrl[s.id];
+}
+const infoCache = {};
+const saveInfo = () => sealed('info', infoCache);
+let infoNow = null;
+const maskKey = k => k.slice(0, 7) + '……' + k.slice(-4);
+function infoRow(r) {
+  const el = document.createElement('div');
+  if (!r.text && !r.open) {
+    el.className = 'empty';
+    el.textContent = r.title;
+    return el;
+  }
+  el.className = 'keyrow';
+  el.innerHTML = '<div class="main"><div class="kt"></div><div class="ks"></div></div><button class="small-btn">复制</button>';
+  el.querySelector('.kt').textContent = r.title;
+  el.querySelector('.ks').textContent = r.sub;
+  el.querySelector('button').onclick = e => copyText(r.text || r.open, e.target);
+  if (r.open) {
+    const open = document.createElement('button');
+    open.className = 'small-btn';
+    open.textContent = '打开';
+    open.onclick = () => openBrowser(r.open);
+    el.appendChild(open);
+  }
+  return el;
+}
+async function revealTokens(a) {
+  const list = await call(a, '/api/token/?p=1&size=100');
+  if (!list.j.success) throw new Error(list.j.message || '拿不到密钥');
+  const tokens = list.j.data.items || list.j.data;
+  const full = await Promise.all(tokens.map(async t => t.key.includes('*')
+    ? (await call(a, '/api/token/' + t.id + '/key', { method: 'POST' })).j.data.key
+    : t.key));
+  return tokens.map((t, i) => ({ title: t.name + (t.status === 1 ? '' : '（不可用）'), sub: maskKey('sk-' + full[i]), text: 'sk-' + full[i] }));
+}
+function infoSections(s) {
+  const a = apiSite(s);
+  const addr = (u, title = '调用地址') => ({ title, sub: u + '/v1', text: u + '/v1' });
+  const addrs = [addr(a ? a.url : apiBase(s)), ...(s.type === 'panel' ? [] : s.alts || []).map(u => addr(u, '备用调用地址'))];
+  const manual = s.key ? [{ title: '密钥', sub: maskKey(s.key), text: s.key }] : [];
+  const secs = [
+    { name: '网址', now: [s.url, ...(s.alts || [])].map((u, i) => ({ title: i ? '备用网址' : '网址', sub: u, open: u })) },
+    { name: '调用地址', now: addrs, later: a ? async () => {
+      const real = (((await req(a.url + '/api/status')).j.data || {}).server_address || '').replace(/\/+$/, '');
+      return real && real !== a.url ? [addr(real), ...addrs.slice(1)] : addrs;
+    } : s.type === 'wallet' && canLogin(s) && (async () => {
+      const { baseUrl } = await A.wallet.models(s);
+      const path = baseUrl ? new URL(baseUrl).pathname.replace(/\/+$/, '') : '';
+      return [s.url, ...(s.alts || [])].map((u, i) => addr(u + path, i ? '备用调用地址' : '调用地址'));
+    }) },
+    { name: '密钥', now: manual, empty: '还没有密钥', later:
+      s.type === 'imgsite' ? canLogin(s) && (async () => {
+        const { j } = await call(s, '/api/developer/keys');
+        return [...manual, ...(j.data || []).map(k => ({ title: k.name + (k.status === 'active' ? '' : '（不可用）'), sub: maskKey(k.key), text: k.key }))];
+      }) : a && (async () => [...manual, ...await revealTokens(a)]) },
+  ];
+  if (s.type === 'imgsite' ? canLogin(s) : a) secs.push({ name: '邀请', now: [], later: s.type === 'imgsite' ? async () => {
+    const { j } = await call(s, '/api/user/invite-rebate');
+    if (!j.code) throw new Error(j.error || '拿不到邀请码');
+    return [{ title: '邀请码', sub: j.code + '　已邀请 ' + j.invitee_count + ' 人', text: j.code }];
+  } : async () => {
+    const [aff, me, cur] = await Promise.all([call(a, '/api/user/aff'), call(a, '/api/user/self'), currency(a.url)]);
+    if (!aff.j.success || !aff.j.data) throw new Error(aff.j.message || '这个站没有邀请');
+    const u = me.j.data || {}, link = a.url + '/register?aff=' + aff.j.data;
+    return [{ title: '邀请链接', sub: link + '　已邀请 ' + (u.aff_count || 0) + ' 人 · 累计 ' + money(cur, u.aff_history_quota || 0), text: link }];
+  } });
+  return secs;
+}
+const clearInfo = id => { for (const k of Object.keys(infoCache)) if (k.startsWith(id + '|')) delete infoCache[k]; };
+function showInfo(s, fresh) {
+  infoNow = s;
+  $('keyTitle').textContent = s.name;
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.id = 'keyBody';
+  for (const sec of infoSections(s)) {
+    const head = document.createElement('div');
+    head.className = 'gtitle';
+    head.textContent = sec.name;
+    const box = document.createElement('div');
+    body.append(head, box);
+    const id = s.id + '|' + sec.name;
+    const put = rows => box.replaceChildren(...(rows.length ? rows : [{ title: sec.empty || '没有' }]).map(infoRow));
+    if (!fresh && infoCache[id]) { put(infoCache[id]); continue; }
+    if (!sec.later) { put(sec.now); continue; }
+    box.replaceChildren(...sec.now.map(infoRow), infoRow({ title: '加载中…' }));
+    sec.later().then(rows => { infoCache[id] = rows; saveInfo(); put(rows); }, e => { box.lastChild.textContent = '加载失败：' + e.message; });
+  }
+  $('keyBody').replaceWith(body);
+  openSheet('keySheet');
+}
+$('keyRefresh').onclick = () => infoNow && showInfo(infoNow, true);
+
+// ---------- 全部签到 ----------
+let pending = [];
+async function signOne(s) {
+  pending = pending.filter(p => p.s !== s);
+  const st = await refreshSite(s);
+  if (!st || st.done) return;
+  try {
+    if (st.captcha || st.code) {
+      pending.push({ s, needCode: st.code, cap: st.captcha ? await A[s.type].captcha(s) : null });
+      setCard(s, '待填验证码', 'wait');
+    } else {
+      const got = await A[s.type].sign(s);
+      await signed(s, got);
+    }
+  } catch (e) { failed(s, e); }
+}
+$('signAll').onclick = async () => {
+  const btn = $('signAll');
+  btn.disabled = true;
+  btn.textContent = '签到中…';
+  pending = [];
+  const list = sites.filter(s => !s.view);
+  await collectTurnstile(list);
+  await Promise.all(list.map(signOne));
+  btn.disabled = false;
+  btn.textContent = '全部签到';
+  if (pending.length) openCaptcha();
+};
+
+function openCaptcha() {
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.id = 'capBody';
+  for (const p of pending) {
+    const el = document.createElement('div');
+    el.className = 'cap';
+    el.innerHTML = '<div class="t"></div>' +
+      (p.needCode ? '<input class="field code" placeholder="签到码" style="margin-bottom:8px">' : '') +
+      (p.cap ? '<div class="row"><img><input class="field ans" placeholder="验证码" autocapitalize="off"></div>' : '') +
+      '<div class="err"></div>';
+    el.querySelector('.t').innerHTML = '<b></b><span></span>';
+    el.querySelector('.t b').textContent = p.s.name;
+    el.querySelector('.t span').textContent = p.s.url.replace(/^https?:\/\//, '');
+    if (p.needCode) el.querySelector('.code').value = p.s.code || '';
+    if (p.cap) {
+      const img = el.querySelector('img');
+      img.src = p.cap.img;
+      if (p.cap.numeric) el.querySelector('.ans').inputMode = 'numeric';
+      img.onclick = () => newCaptcha(p);
+    }
+    for (const i of el.querySelectorAll('input')) {
+      i.enterKeyHint = 'next';
+      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); nextCapField(); } };
+    }
+    p.el = el;
+    body.appendChild(el);
+  }
+  $('capBody').replaceWith(body);
+  openSheet('capSheet');
+  focusEmptyCap();
+}
+const focusEmptyCap = () => {
+  const empty = [...$('capBody').querySelectorAll('input')].find(i => !i.value.trim());
+  if (empty) empty.focus();
+  return empty;
+};
+const nextCapField = () => focusEmptyCap() || $('capSubmit').click();
+
+async function newCaptcha(p) {
+  try {
+    p.cap = await A[p.s.type].captcha(p.s);
+    p.el.querySelector('img').src = p.cap.img;
+    p.el.querySelector('.ans').value = '';
+  } catch (e) { p.el.querySelector('.err').textContent = e.message; }
+}
+
+$('capSubmit').onclick = async () => {
+  const btn = $('capSubmit');
+  btn.disabled = true;
+  await Promise.all(pending.map(async p => {
+    const code = p.needCode ? p.el.querySelector('.code').value.trim() : '';
+    const answer = p.cap ? p.el.querySelector('.ans').value.trim() : '';
+    try {
+      const got = await A[p.s.type].sign(p.s, { code, id: p.cap && p.cap.id, answer });
+      p.done = true;
+      p.el.remove();
+      await signed(p.s, got);
+    } catch (e) {
+      p.el.querySelector('.err').textContent = e.message;
+      if (p.cap) await newCaptcha(p);
+    }
+  }));
+  pending = pending.filter(p => !p.done);
+  btn.disabled = false;
+  if (!pending.length) closeSheets(); else focusEmptyCap();
+};
+
+// ---------- 模型、价格、成功率 ----------
+let modelSite = null, billing = 'all', favOnly = false, vendor = '';
+const favs = new Set(JSON.parse(localStorage.getItem('favs') || '[]'));
+const modelCache = {};
+async function keyModels(s) {
+  const [{ status, j }, mon] = await Promise.all([
+    req(apiBase(s) + '/v1/models', { headers: { Authorization: 'Bearer ' + s.key } }),
+    s.monitor ? loadMonitor(trimUrl(s.monitor)) : {},
+  ]);
+  if (status === 401) throw new Error('密钥不对或已失效');
+  return (j.data || []).map(m => ({ vendor: '', name: m.id, price: '', mon: mon[m.id] })).sort((a, b) => !!b.mon - !!a.mon);
+}
+async function loadModels(s) {
+  if (s.type === 'wallet' && canLogin(s)) {
+    const [j, mon] = await Promise.all([A.wallet.models(s), s.monitor ? loadMonitor(trimUrl(s.monitor)) : {}]);
+    const unit = j.billingUnit ? ' ' + j.billingUnit : '', n = x => Number(x).toLocaleString('en-US');
+    return (j.models || []).map(m => {
+      const b = m.billing || {}, per = b.type === 'request';
+      return { vendor: '', name: m.name, per, mon: mon[m.name],
+        price: per ? n(b.cost) + unit + ' / 次' : '输入 ' + n(b.inputPerMillion) + ' · 输出 ' + n(b.outputPerMillion) + unit + ' / 百万' };
+    }).sort((a, b) => !!b.mon - !!a.mon);
+  }
+  const base = trimUrl(s.price || (s.type === 'newapi' ? s.url : ''));
+  if (!base) return s.key ? keyModels(s) : [];
+  const [pricing, cur, mon] = await Promise.all([
+    req(base + '/api/pricing'),
+    currency(base),
+    s.monitor ? loadMonitor(trimUrl(s.monitor)) : {},
+  ]);
+  const vendorName = Object.fromEntries((pricing.j.vendors || []).map(v => [v.id, v.name]));
+  const list = (pricing.j.data || []).map(m => ({
+    vendor: vendorName[m.vendor_id] || '',
+    name: m.model_name,
+    per: m.quota_type === 1,
+    price: m.quota_type === 1
+      ? cur.sym + fmt(m.model_price * cur.rate) + ' / 次'
+      : '输入 ' + cur.sym + fmt(m.model_ratio * 2 * cur.rate) + ' · 输出 ' + cur.sym + fmt(m.model_ratio * 2 * cur.rate * (m.completion_ratio || 1)) + ' / 百万',
+    mon: mon[m.model_name],
+  }));
+  return list.sort((a, b) => !!b.mon - !!a.mon);
+}
+async function loadMonitor(base) {
+  const names = (await req(base + '/api/model-status/embed/config/selected')).j.data || [];
+  const { j } = await req(base + '/api/model-status/embed/status/batch?window=1h', { method: 'POST', body: names });
+  const map = {};
+  for (const m of j.data || []) {
+    const last = m.slot_data.findLast(x => x.sample_sufficient) || m.slot_data[m.slot_data.length - 1];
+    map[m.model_name] = last
+      ? { status: last.status, label: '最近 ' + Math.round((last.end_time - last.start_time) / 60) + ' 分钟', rate: last.success_rate }
+      : { status: m.current_status, label: '1 小时', rate: m.success_rate };
+  }
+  return map;
+}
+function renderModels(list) {
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.id = 'modelBody';
+  body.innerHTML = '<div class="empty" id="noMatch" hidden></div>';
+  body.firstChild.textContent = list.length ? '没有符合的模型' : '这个站没有模型';
+  for (const m of list) {
+    const el = document.createElement('div');
+    const key = modelSite.id + '|' + m.name;
+    el.className = 'model';
+    el.dataset.n = m.name.toLowerCase();
+    el.dataset.t = m.price ? (m.per ? 'per' : 'token') : '';
+    el.dataset.v = m.vendor;
+    el.dataset.k = key;
+    el.innerHTML = '<div class="mh"><div class="mn"></div><button class="star">☆</button></div><div class="mp"></div>' + (m.mon ? '<div class="ms"><span class="dot"></span><span></span></div>' : '');
+    el.querySelector('.mn').textContent = m.name;
+    const star = el.querySelector('.star');
+    if (favs.has(key)) { star.classList.add('on'); star.textContent = '★'; }
+    star.onclick = () => {
+      const on = !favs.has(key);
+      on ? favs.add(key) : favs.delete(key);
+      localStorage.setItem('favs', JSON.stringify([...favs]));
+      star.classList.toggle('on', on);
+      star.textContent = on ? '★' : '☆';
+      if (favOnly) filterModels();
+    };
+    el.querySelector('.mp').textContent = m.price;
+    el.querySelector('.mp').hidden = !m.price;
+    if (m.mon) {
+      el.querySelector('.dot').classList.add(m.mon.status);
+      el.querySelector('.ms span:last-child').textContent = m.mon.label + ' 成功率 ' + (m.mon.rate == null ? '—' : m.mon.rate + '%');
+    }
+    body.appendChild(el);
+  }
+  body.hidden = modelTab !== 'models';
+  $('modelBody').replaceWith(body);
+  renderVendors(list);
+  filterModels();
+}
+async function showModels(s, fresh) {
+  $('modelBody').innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    if (fresh || !modelCache[s.id]) modelCache[s.id] = await loadModels(s);
+    if (modelSite === s) renderModels(modelCache[s.id]);
+  } catch (e) {
+    if (modelSite !== s) return;
+    $('modelBody').innerHTML = '<div class="empty"></div>';
+    $('modelBody').firstChild.textContent = '加载失败：' + e.message;
+  }
+}
+function openModels(s) {
+  modelSite = s;
+  $('modelTitle').textContent = s.name;
+  $('search').value = '';
+  $('modelTabs').hidden = !apiSite(s) && !s.key;
+  setModelTab('models');
+  if (modelCache[s.id]) renderModels(modelCache[s.id]); else showModels(s);
+  openSheet('modelSheet');
+}
+let modelTab = 'models';
+function setModelTab(t) {
+  modelTab = t;
+  for (const b of $('modelTabs').children) b.classList.toggle('on', b.dataset.t === t);
+  $('modelTools').hidden = $('modelBody').hidden = t !== 'models';
+  $('logBody').hidden = $('logFilter').hidden = t !== 'logs';
+  if (t === 'logs') showLogs(modelSite);
+}
+for (const b of $('modelTabs').children) b.onclick = () => setModelTab(b.dataset.t);
+
+const logCache = {};
+let logFilter = 'all';
+for (const b of $('logFilter').children) b.onclick = () => {
+  logFilter = b.dataset.f;
+  for (const x of $('logFilter').children) x.classList.toggle('on', x === b);
+  if (logCache[modelSite.id]) renderLogs(logCache[modelSite.id]);
+};
+const pad = n => String(n).padStart(2, '0');
+const when = ts => { const d = new Date(ts * 1000); return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+async function loadLogs(s) {
+  if (s.url === RELAY_URL) {
+    const { list } = await relayCall('relayLogs');
+    return list.map(l => ({ bad: !l.ok, title: l.model || '调用', time: when(l.t), detail: l.detail }));
+  }
+  const a = apiSite(s);
+  if (!a) {
+    const r = await req(apiBase(s) + '/api/log/token', { headers: { Authorization: 'Bearer ' + s.key } });
+    if (!r.j.success) throw new Error('这个站不提供日志');
+    return newApiLogs(r.j.data || [], await currency(apiBase(s)));
+  }
+  const page = type => call(a, '/api/log/self/?p=1&page_size=30&type=' + type).then(r => {
+    if (!r.j.success) throw new Error(r.j.message || '拿不到日志');
+    return r.j.data.items || r.j.data || [];
+  });
+  const [used, failed, cur] = await Promise.all([page(2), page(5), currency(a.url)]);
+  return newApiLogs([...used, ...failed], cur);
+}
+function newApiLogs(items, cur) {
+  return items.filter(l => l.type === 2 || l.type === 5).sort((x, y) => y.created_at - x.created_at).slice(0, 30).map(l => l.type === 5
+    ? { bad: true, title: l.model_name || '出错', time: when(l.created_at), detail: l.content || '' }
+    : { title: l.model_name || '调用', time: when(l.created_at),
+        detail: '输入 ' + (l.prompt_tokens || 0) + ' · 输出 ' + (l.completion_tokens || 0) + ' · ' + (l.use_time || 0) + ' 秒 · ' + money(cur, l.quota || 0) + (l.token_name ? ' · ' + l.token_name : '') });
+}
+function renderLogs(list) {
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.id = 'logBody';
+  const shown = list.filter(l => logFilter === 'all' || (logFilter === 'bad') === !!l.bad);
+  if (!shown.length) body.innerHTML = '<div class="empty">' + (list.length ? '没有符合的记录' : '最近没有调用记录') + '</div>';
+  for (const l of shown) {
+    const el = document.createElement('div');
+    el.className = 'log' + (l.bad ? ' bad' : '');
+    el.innerHTML = '<div class="lt"><span></span><span></span></div><div class="ld"></div>';
+    el.querySelector('.lt span').textContent = l.title;
+    el.querySelector('.lt span:last-child').textContent = l.time;
+    el.querySelector('.ld').textContent = l.detail;
+    body.appendChild(el);
+  }
+  body.hidden = modelTab !== 'logs';
+  $('logBody').replaceWith(body);
+}
+async function showLogs(s, fresh) {
+  if (!fresh && logCache[s.id]) return renderLogs(logCache[s.id]);
+  $('logBody').innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    logCache[s.id] = await loadLogs(s);
+    if (modelSite === s && modelTab === 'logs') renderLogs(logCache[s.id]);
+  } catch (e) {
+    if (modelSite !== s) return;
+    $('logBody').innerHTML = '<div class="empty"></div>';
+    $('logBody').firstChild.textContent = '加载失败：' + e.message;
+  }
+}
+function filterModels() {
+  const q = $('search').value.trim().toLowerCase();
+  let shown = 0;
+  for (const el of $('modelBody').children) {
+    if (!el.dataset.n) continue;
+    el.hidden = !el.dataset.n.includes(q) ||
+      (billing !== 'all' && el.dataset.t !== billing) ||
+      (favOnly && !favs.has(el.dataset.k)) ||
+      (vendor && el.dataset.v !== vendor);
+    if (!el.hidden) shown++;
+  }
+  if ($('noMatch')) $('noMatch').hidden = shown > 0;
+}
+for (const b of $('filters').querySelectorAll('[data-f]')) b.onclick = () => {
+  billing = b.dataset.f;
+  for (const x of $('filters').querySelectorAll('[data-f]')) x.classList.toggle('on', x === b);
+  filterModels();
+};
+$('favOnly').onclick = () => {
+  favOnly = !favOnly;
+  $('favOnly').classList.toggle('on', favOnly);
+  filterModels();
+};
+function renderVendors(list) {
+  const count = {};
+  for (const m of list) if (m.vendor) count[m.vendor] = (count[m.vendor] || 0) + 1;
+  const names = Object.keys(count).sort((a, b) => count[b] - count[a]);
+  if (!names.includes(vendor)) vendor = '';
+  const box = document.createElement('div');
+  box.className = 'vendors';
+  box.id = 'vendors';
+  box.hidden = !names.length;
+  for (const n of ['', ...names]) {
+    const b = document.createElement('button');
+    b.textContent = n || '全部';
+    b.classList.toggle('on', n === vendor);
+    b.onclick = () => {
+      vendor = n;
+      for (const x of box.children) x.classList.toggle('on', x === b);
+      filterModels();
+    };
+    box.appendChild(b);
+  }
+  $('vendors').replaceWith(box);
+}
+$('search').oninput = filterModels;
+$('modelRefresh').onclick = () => modelTab === 'logs' ? showLogs(modelSite, true) : showModels(modelSite, true);
+
+// ---------- 添加 / 编辑站点 ----------
+let editing = null, found = null, detectTimer;
+const TYPE_INFO = { newapi: ['New API', '账号'], panel: ['签到面板', '账号'], imgsite: ['生图站', '邮箱'], wallet: ['领取站', '账号'] };
+const normUrl = u => {
+  u = u.trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { return new URL(u).origin; } catch { return u; }
+};
+const normApi = u => (u = u.trim()) && (/^https?:\/\//i.test(u) ? u : 'https://' + u).replace(/\/+$/, '').replace(/\/v1$/, '');
+async function detect(url) {
+  const r = await probe(url);
+  if (!r) throw new Error('认不出这个站');
+  return r;
+}
+async function probe(url) {
+  try {
+    const st = (await req(url + '/api/status')).j;
+    if (st.success) return { type: 'newapi', checkin: (st.data || {}).checkin_enabled };
+    if ((await req(url + '/api/' + Math.random().toString(36).slice(2))).status === 401) return null;
+    // 官方接口哪里都回 401「没带密钥」，带 error 对象，不是签到面板
+    const c = await req(url + '/api/checkin/status');
+    if (c.status === 401 && typeof c.j.error !== 'object') return { type: 'panel' };
+    if ((await req(url + '/api/user/checkin/status')).status === 401) return { type: 'imgsite' };
+    if ((await req(url + '/api/me')).status === 401 && (await req(url + '/api/wallet/claim/daily', { method: 'POST' })).status === 401) return { type: 'wallet' };
+  } catch { throw new Error('连不上这个网址'); }
+  return null;
+}
+let shownType = null;
+function showType(t) {
+  shownType = t;
+  $('fType').className = 'type-line';
+  $('fType').textContent = t && t !== 'other' ? TYPE_INFO[t][0] : '';
+  $('fUserLabel').textContent = t && t !== 'other' ? TYPE_INFO[t][1] : '账号';
+  $('priceBox').hidden = t !== 'panel';
+  $('credBox').hidden = t === 'wallet' || t === 'other';
+  $('webLogin').textContent = t === 'wallet' ? '在 App 里登录' : t === 'other' ? '在 App 里登录取密钥' : '没有账号密码？在 App 里登录';
+}
+let editKind = 'sign';
+function setKind(k) {
+  editKind = k;
+  for (const b of $('kind').children) b.classList.toggle('on', b.dataset.k === k);
+  $('fUser').placeholder = $('fPass').placeholder = k === 'view' ? '选填' : '';
+}
+for (const b of $('kind').children) b.onclick = () => setKind(b.dataset.k);
+function checkUrl() {
+  const url = normUrl($('fUrl').value);
+  if (found && found.url === url) return found.p;
+  const p = detect(url);
+  found = { url, p };
+  $('fType').className = 'type-line';
+  $('fType').textContent = '识别中…';
+  p.then(r => {
+    if (!found || found.p !== p) return;
+    showType(r.type);
+    if (!editing && r.checkin === false) setKind('view');
+  }, e => {
+    if (!found || found.p !== p) return;
+    if (e.message === '连不上这个网址') {
+      found = null;
+      $('fType').className = 'type-line bad';
+      $('fType').textContent = e.message;
+      return;
+    }
+    showType('other');
+    if (!editing) setKind('view');
+  });
+  return p;
+}
+$('fUrl').oninput = () => {
+  clearTimeout(detectTimer);
+  if (!$('fUrl').value.trim()) { found = null; return showType(null); }
+  detectTimer = setTimeout(checkUrl, 600);
+};
+function addAltRow(value) {
+  const row = document.createElement('div');
+  row.className = 'alt-row';
+  row.innerHTML = '<input class="field" inputmode="url" autocapitalize="off" placeholder="备用网址"><button>×</button>';
+  row.querySelector('input').value = value;
+  row.querySelector('button').onclick = () => row.remove();
+  $('alts').appendChild(row);
+  return row;
+}
+$('addAlt').onclick = () => addAltRow('').querySelector('input').focus();
+let webStore = null;
+const KEY_SCAN = `(() => {
+  const t = document.body.innerText + ' ' + [...document.querySelectorAll('input, textarea')].map(e => e.value).join(' ');
+  const m = (t.match(/(?<![\\w-])[A-Za-z][A-Za-z0-9]*-[\\w-]{20,}/g) || []).filter(k => /[A-Z]/.test(k) && /[a-z]/.test(k) && /\\d/.test(k));
+  return m[0] || '';
+})()`;
+$('webLogin').onclick = async () => {
+  const url = normUrl($('fUrl').value);
+  if (!url) return $('fUrl').focus();
+  if (shownType === 'other') {
+    const { key } = await Capacitor.nativePromise('AppTools', 'webLogin', { url, scan: KEY_SCAN });
+    const k = JSON.parse(key || 'null');
+    if (!k) return;
+    $('fKey').value = k;
+    $('webState').textContent = '已拿到密钥 ✓';
+    return;
+  }
+  const { storage, key } = await Capacitor.nativePromise('AppTools', 'webLogin', { url, scan: shownType === 'wallet' ? KEY_SCAN : undefined, optional: true });
+  const store = JSON.parse(JSON.parse(storage) || 'null');
+  if (!store) return;
+  webStore = store;
+  const k = JSON.parse(key || 'null');
+  if (k) $('fKey').value = k;
+  $('webState').textContent = k ? '已登录，已拿到密钥 ✓' : '已登录 ✓';
+};
+function openEdit(s) {
+  editing = s;
+  found = s ? { url: s.url, p: Promise.resolve({ type: s.type }) } : null;
+  $('editTitle').textContent = s ? '编辑站点' : '添加站点';
+  $('delBtn').hidden = !s;
+  showType(s ? s.type : null);
+  setKind(s && s.view ? 'view' : 'sign');
+  $('fName').value = s ? s.name : '';
+  $('fUrl').value = s ? s.url : '';
+  $('alts').replaceChildren();
+  for (const u of (s && s.alts) || []) addAltRow(u);
+  $('fUser').value = s ? s.user : '';
+  $('fPass').value = s ? s.pass : '';
+  $('fPass').type = 'password';
+  $('fKey').value = (s && s.key) || '';
+  webStore = null;
+  $('webState').textContent = s && s.web ? '已登录 ✓' : '';
+  $('fPrice').value = (s && s.price) || '';
+  $('fMonitor').value = (s && s.monitor) || '';
+  $('fApi').value = (s && s.api) || '';
+  openSheet('editSheet');
+}
+$('addBtn').onclick = () => openEdit(null);
+$('eye').onclick = () => { $('fPass').type = $('fPass').type === 'password' ? 'text' : 'password'; };
+$('saveBtn').onclick = async () => {
+  const url = normUrl($('fUrl').value);
+  if (!url) return $('fUrl').focus();
+  const view = editKind === 'view';
+  clearTimeout(detectTimer);
+  $('saveBtn').disabled = true;
+  const det = await checkUrl().catch(e => e);
+  $('saveBtn').disabled = false;
+  if (det.message === '连不上这个网址') return;
+  const type = det.type || 'other';
+  const s = editing || { id: 's' + Date.now() };
+  const loginChanged = s.url !== url || s.user !== $('fUser').value.trim() || s.pass !== $('fPass').value;
+  Object.assign(s, {
+    type, url, view,
+    alts: [...$('alts').querySelectorAll('input')].map(x => normUrl(x.value)).filter(Boolean),
+    name: $('fName').value.trim() || new URL(url).hostname,
+    user: type === 'other' ? '' : $('fUser').value.trim(),
+    pass: type === 'other' ? '' : $('fPass').value,
+    key: $('fKey').value.trim(),
+    price: type === 'panel' ? normUrl($('fPrice').value) : '',
+    monitor: normUrl($('fMonitor').value),
+    api: normApi($('fApi').value),
+  });
+  if (loginChanged) { delete s.token; delete s.uid; delete s.access; }
+  if (webStore) applyWeb(s, webStore);
+  else if (s.pass) s.web = false;
+  delete apiSites[s.id];
+  delete topupUrl[s.id];
+  delete modelCache[s.id];
+  clearInfo(s.id);
+  saveInfo();
+  if (!editing) {
+    sites.push(s);
+    if (sites.length === 1) renderList(); else groupOf(s).appendChild(makeCard(s));
+  } else {
+    const old = $('c_' + s.id);
+    if (old.parentElement === groupOf(s)) old.replaceWith(makeCard(s));
+    else { old.remove(); groupOf(s).appendChild(makeCard(s)); }
+  }
+  updateGroups();
+  save();
+  closeSheets();
+  refreshSite(s);
+};
+function confirmBox(text, yes, fn) {
+  $('dialogText').textContent = text;
+  $('dlgYes').textContent = yes;
+  $('dlgYes').onclick = () => { $('dialog').classList.remove('open'); fn(); };
+  $('dialog').classList.add('open');
+}
+$('delBtn').onclick = () => confirmBox('删除「' + editing.name + '」？', '删除', () => {
+  sites = sites.filter(x => x !== editing);
+  save();
+  clearInfo(editing.id);
+  saveInfo();
+  $('c_' + editing.id).remove();
+  if (!sites.length) renderList(); else updateGroups();
+  closeSheets();
+});
+$('dlgNo').onclick = () => $('dialog').classList.remove('open');
+
+// ---------- 弹层 ----------
+function openSheet(id) { $('mask').classList.add('open'); $(id).classList.add('open'); }
+function closeSheets() { $('mask').classList.remove('open'); document.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open')); }
+$('mask').onclick = closeSheets;
+document.querySelectorAll('[data-close]').forEach(b => (b.onclick = closeSheets));
+
+// ---------- 启动 ----------
+function start() {
+  renderList();
+  // 开过一次转接就一直开着：App 被系统关掉、手机重启后打开 App 自动接上
+  if (localStorage.getItem('relayOn')) relayCall('relayState').then(st => st.running || relayOn());
+  for (const s of sites) {
+    if (A[s.type]) { refreshSite(s); continue; }
+    detect(s.url).then(r => {
+      s.type = r.type;
+      save();
+      $('c_' + s.id).replaceWith(makeCard(s));
+      updateGroups();
+      refreshSite(s);
+    }, () => refreshSite(s));
+  }
+  checkUpdate();
+}
+
+// ---------- 更新 ----------
+const VER = 0;
+const RELEASE = 'https://github.com/xxuxin0705/qiandao/releases/latest/download/';
+$('ver').textContent = '版本 ' + VER;
+let sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
+function applyTheme() {
+  const t = localStorage.getItem('theme') || 'auto';
+  const dark = t === 'auto' ? sysDark : t === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  for (const b of $('theme').children) b.classList.toggle('on', b.dataset.t === t);
+  Capacitor.nativePromise('SystemBars', 'setStyle', { style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+}
+window.onSystemDark = d => { sysDark = d; applyTheme(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => onSystemDark(e.matches));
+for (const b of $('theme').children) b.onclick = () => { localStorage.setItem('theme', b.dataset.t); applyTheme(); };
+applyTheme();
+// 更新源自己选：Gitee 国内快，GitHub 出新版最早
+const GITEE = 'https://gitee.com/xxuovo/yjqiandao/releases/download/';
+const useGitee = () => (localStorage.getItem('src') || 'gitee') === 'gitee';
+let latest = 0;
+function showSrc() {
+  for (const b of $('src').children) b.classList.toggle('on', (b.dataset.s === 'gitee') === useGitee());
+}
+for (const b of $('src').children) b.onclick = () => { localStorage.setItem('src', b.dataset.s); showSrc(); checkUpdate(); };
+showSrc();
+async function checkUpdate() {
+  try {
+    latest = useGitee()
+      ? Number((await (await fetch('https://gitee.com/api/v5/repos/xxuovo/yjqiandao/releases/latest')).json()).tag_name.slice(1))
+      : Number(await (await fetch(RELEASE + 'version.txt')).text());
+    if (!(latest > 0)) return '检查失败';
+    $('update').hidden = !(latest > VER);
+    return latest > VER ? '有新版本' : '已是最新';
+  } catch { return '检查失败'; }
+}
+$('checkBtn').onclick = async () => {
+  const btn = $('checkBtn');
+  btn.disabled = true;
+  btn.textContent = '检查中…';
+  btn.textContent = await checkUpdate();
+  setTimeout(() => { btn.textContent = '检查更新'; btn.disabled = false; }, 1500);
+};
+$('updBtn').onclick = async () => {
+  if (Capacitor.getPlatform() === 'ios') return openBrowser('https://github.com/xxuxin0705/qiandao/releases/latest');
+  const btn = $('updBtn');
+  btn.disabled = true;
+  btn.textContent = '下载中…';
+  const progress = Capacitor.addListener('AppTools', 'progress', p => {
+    btn.textContent = '下载中 ' + (p.total > 0 ? Math.floor(p.done * 100 / p.total) + '%' : (p.done / 1048576).toFixed(1) + 'M');
+  });
+  try {
+    await Capacitor.nativePromise('AppTools', 'install', { url: useGitee() ? GITEE + 'v' + latest + '/qiandao.apk' : RELEASE + 'qiandao.apk', ver: String(latest) });
+    btn.textContent = '更新';
+  } catch { btn.textContent = '下载失败，重试'; }
+  progress.remove();
+  btn.disabled = false;
+};
+function copyText(text, btn) {
+  const done = ok => {
+    btn.textContent = ok ? '已复制 ✓' : '复制失败，请长按手动复制';
+    btn.classList.toggle('ok', ok);
+    setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('ok'); }, 1500);
+  };
+  const fallback = () => {
+    const t = document.createElement('textarea');
+    t.value = text;
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    done(ok);
+  };
+  navigator.clipboard ? navigator.clipboard.writeText(text).then(() => done(true), fallback) : fallback();
+}
+function askPassword(title) {
+  $('pwTitle').textContent = title;
+  $('pwInput').value = '';
+  $('pwInput').type = 'password';
+  $('pwDialog').classList.add('open');
+  $('pwInput').focus();
+  return new Promise(done => {
+    const close = v => { $('pwDialog').classList.remove('open'); done(v); };
+    $('pwNo').onclick = () => close(null);
+    $('pwYes').onclick = () => $('pwInput').value ? close($('pwInput').value) : $('pwInput').focus();
+  });
+}
+$('pwEye').onclick = () => { $('pwInput').type = $('pwInput').type === 'password' ? 'text' : 'password'; };
+function askCookie(site) {
+  $('ckTitle').textContent = '粘贴 ' + site + ' 的 Cookie';
+  $('ckInput').value = '';
+  $('ckInput').type = 'password';
+  $('ckOpen').onclick = () => ckCopyOpen('https://' + site, $('ckOpen'));
+  $('cookieDialog').classList.add('open');
+  return new Promise(done => {
+    const close = v => { $('cookieDialog').classList.remove('open'); done(v); };
+    $('ckNo').onclick = () => close(null);
+    $('ckYes').onclick = () => $('ckInput').value.trim() ? close($('ckInput').value.trim()) : $('ckInput').focus();
+  });
+}
+$('ckEye').onclick = () => { $('ckInput').type = $('ckInput').type === 'password' ? 'text' : 'password'; };
+$('ckPlugin').onclick = () => ckCopyOpen('https://cookie-editor.com', $('ckPlugin'));
+function ckCopyOpen(url, btn) {
+  if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+  btn.textContent = '已复制 ✓';
+  setTimeout(() => { btn.textContent = btn.dataset.label; }, 1500);
+  openBrowser(url);
+}
+const flash = (btn, text) => { btn.textContent = text; setTimeout(() => { btn.textContent = btn.dataset.label; }, 1800); };
+const b64 = a => btoa(Array.from(a, c => String.fromCharCode(c)).join(''));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function passKey(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+$('exportBtn').onclick = async () => {
+  const btn = $('exportBtn');
+  if (!sites.length) return flash(btn, '还没有站点');
+  const pw = await askPassword('设一个导出密码，导入时要用');
+  if (!pw) return;
+  if (await askPassword('再输一次') !== pw) return flash(btn, '两次不一样');
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await passKey(pw, salt), new TextEncoder().encode(JSON.stringify(sites))));
+  const text = JSON.stringify({ app: '一键签到', salt: b64(salt), iv: b64(iv), data: b64(data) });
+  await Capacitor.nativePromise('AppTools', 'share', { name: '签到站点备份.json', text });
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async () => {
+  const btn = $('importBtn'), file = $('importFile').files[0];
+  $('importFile').value = '';
+  if (!file) return;
+  let box = null;
+  try { box = JSON.parse(await file.text()); } catch {}
+  if (!box || !box.data) return flash(btn, '不是备份文件');
+  const pw = await askPassword('输入导出时设的密码');
+  if (!pw) return;
+  let list;
+  try {
+    list = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, await passKey(pw, unb64(box.salt)), unb64(box.data))));
+  } catch { return flash(btn, '密码不对'); }
+  const have = new Set(sites.map(s => s.url));
+  const added = list.filter(s => !have.has(s.url));
+  for (const s of added) if (sites.some(x => x.id === s.id)) s.id = 's' + Date.now() + Math.random().toString(36).slice(2, 6);
+  const wasEmpty = !sites.length;
+  sites.push(...added);
+  save();
+  if (wasEmpty) renderList();
+  else {
+    for (const s of added) groupOf(s).appendChild(makeCard(s));
+    updateGroups();
+  }
+  added.forEach(refreshSite);
+  flash(btn, '导入了 ' + added.length + ' 个站点');
+};
+let relay = null;
+const relayCall = (method, opt) => Capacitor.nativePromise('AppTools', method, opt);
+const RELAY_ROWS = { gpt: 'Gpt', agy: 'Agy', pg: 'Pg', web: 'Web' };
+const RELAY_LOGIN = {
+  gpt: {},
+  agy: { risk: ['agyRisk', 'AGY 走谷歌反重力（Antigravity）的登录来用 Gemini。用量过大可能被谷歌限制这个号的反重力权限，但一般不影响网页版 Gemini 和账号其他功能。'] },
+  pg: { risk: ['pgRisk', 'PG 用你自己谷歌号在 AI Studio 网页上的免费额度给酒馆用，这不是谷歌允许的用法。用得太多或分享给别人，谷歌可能限制这个号用 AI Studio，甚至封号。'], cookie: 'aistudio.google.com' },
+  web: { risk: ['webRisk', '网页版用你自己谷歌号在 gemini.google.com 上聊天的额度给酒馆用，这不是谷歌允许的用法。用得太多或分享给别人，谷歌可能限制甚至封这个号。'], cookie: 'gemini.google.com' },
+};
+// 存着的其它号：列表没变就不重画
+function showAccounts(p, saved) {
+  const box = $('relay' + RELAY_ROWS[p] + 'List'), sig = JSON.stringify(saved);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = '';
+  saved.forEach((email, index) => {
+    const row = document.createElement('div');
+    row.className = 'keyrow sub';
+    row.innerHTML = '<div class="main"><div class="ks"></div></div><button class="small-btn">切换</button><button class="small-btn">删除</button>';
+    row.querySelector('.ks').textContent = email;
+    const [use, drop] = row.querySelectorAll('button');
+    use.onclick = async () => {
+      use.textContent = '切换中…';
+      showRelay(await relayCall('relayAccount', { provider: p, action: 'use', index }));
+    };
+    drop.onclick = () => confirmBox('删掉 ' + email + '？', '删除', async () => showRelay(await relayCall('relayAccount', { provider: p, action: 'drop', index })));
+    box.appendChild(row);
+  });
+}
+async function relayLogin(p, adding) {
+  const n = RELAY_ROWS[p], c = RELAY_LOGIN[p];
+  if (!adding && relay[p]) return showRelay(await relayCall('relayLogout', { provider: p }));
+  if (c.risk && !await askRisk(c.risk[0], c.risk[1], '登录')) return;
+  const cookie = c.cookie && await askCookie(c.cookie);
+  if (c.cookie && !cookie) return;
+  $('relay' + n + 'Btn').textContent = '登录中…';
+  try {
+    if (adding) showRelay(await relayCall('relayAccount', { provider: p, action: 'add' }));
+    const st = await relayCall('relayLogin', { provider: p, cookie });
+    showRelay(st);
+    if (st.moreFail) $('relay' + n).textContent = '没读出这份 Cookie 里有几个号：' + st.moreFail;
+    else if (st.more) $('relay' + n).textContent = '这份 Cookie 里还有 ' + st.more + ' 个号，已一起加上';
+    else if (st.dup) $('relay' + n).textContent = '登的还是 ' + st.dup + '，没重复存';
+  } catch (e) {
+    showRelay(await relayCall('relayState'));
+    $('relay' + n).textContent = e.message;
+  }
+}
+for (const [p, n] of Object.entries(RELAY_ROWS)) {
+  $('relay' + n + 'Btn').onclick = () => relayLogin(p, false);
+  $('relay' + n + 'Add').onclick = () => relayLogin(p, true);
+}
+function showRelay(st) {
+  relay = st;
+  $('relayPower').textContent = st.running ? '关闭' : '开启';
+  $('relayBody').hidden = !st.running;
+  $('relayUrl').textContent = st.url;
+  $('relayKey').textContent = maskKey(st.key);
+  for (const [p, n] of Object.entries(RELAY_ROWS)) {
+    const saved = (st.saved || {})[p] || [];
+    $('relay' + n).textContent = st[p] ? (saved.length ? '✓ ' : '') + st[p] : '没登录';
+    $('relay' + n + 'Btn').textContent = st[p] ? '退出' : '登录';
+    $('relay' + n + 'Add').hidden = !st[p];
+    showAccounts(p, saved);
+  }
+  $('relayHiddenRow').hidden = !st.hidden;
+  $('relayHidden').textContent = '已隐藏 ' + st.hidden + ' 个';
+  for (const b of $('relayParallel').children) b.classList.toggle('on', +b.dataset.v === st.parallel);
+  for (const b of $('relayGap').children) b.classList.toggle('on', +b.dataset.v === st.gap);
+  for (const b of $('relayCap').children) b.classList.toggle('on', +b.dataset.v === st.cap);
+  const site = sites.find(x => x.url === RELAY_URL);
+  if (site) setCard(site, st.running ? '运行中' : '没开', st.running ? 'ok' : '', '');
+}
+function addRelaySite() {
+  if (sites.some(x => x.url === RELAY_URL)) return;
+  const s = { id: 's' + Date.now(), name: '本机转接', type: 'other', url: RELAY_URL, key: relay.key, view: true };
+  sites.push(s);
+  save();
+  if (sites.length === 1) renderList();
+  else groupOf(s).appendChild(makeCard(s));
+  updateGroups();
+  refreshSite(s);
+}
+async function relayOn() {
+  showRelay(await relayCall('relay', { on: true }));
+  if (!relay.running) return;
+  localStorage.setItem('relayOn', '1');
+  addRelaySite();
+}
+$('relayBtn').onclick = async () => {
+  openSheet('relaySheet');
+  showRelay(await relayCall('relayState'));
+};
+function askRisk(key, text, action) {
+  if (localStorage.getItem(key)) return Promise.resolve(true);
+  $('riskText').textContent = text;
+  $('riskYes').textContent = action;
+  $('riskOk').checked = false;
+  $('riskYes').disabled = true;
+  $('riskDialog').classList.add('open');
+  return new Promise(done => {
+    const close = ok => {
+      $('riskDialog').classList.remove('open');
+      if (ok) localStorage.setItem(key, '1');
+      done(ok);
+    };
+    $('riskNo').onclick = () => close(false);
+    $('riskYes').onclick = () => close(true);
+  });
+}
+$('riskOk').onchange = () => { $('riskYes').disabled = !$('riskOk').checked; };
+$('relayPower').onclick = async () => {
+  if (relay.running) return confirmBox('关掉后酒馆就连不上了，确定关闭？', '关闭', async () => {
+    localStorage.removeItem('relayOn');
+    showRelay(await relayCall('relay', { on: false }));
+  });
+  if (await askRisk('relayRisk', '官方转接会拿你登录的 ChatGPT 付费号额度给酒馆用，走的是 OpenAI 给第三方应用的官方登录。用量过大或分享给别人，账号仍可能被限制。', '开启')) relayOn();
+};
+$('relayUrlCopy').onclick = e => copyText(relay.url, e.target);
+$('relayKeyCopy').onclick = e => copyText(relay.key, e.target);
+$('relayRecheck').onclick = async () => showRelay(await relayCall('relayRecheck'));
+for (const id of ['relayParallel', 'relayGap', 'relayCap']) for (const b of $(id).children) b.onclick = async () => {
+  for (const x of $(id).children) x.classList.toggle('on', x === b);
+  showRelay(await relayCall('relaySet', { parallel: +$('relayParallel').querySelector('.on').dataset.v, gap: +$('relayGap').querySelector('.on').dataset.v, cap: +$('relayCap').querySelector('.on').dataset.v }));
+};
+(async () => {
+  sites = await unsealed('sites', []);
+  for (const [k, v] of Object.entries(await unsealed('info', {}))) if (k.includes('|')) infoCache[k] = v;
+  save();
+  saveInfo();
+  start();
+})();
+</script>
+</body>
+</html>
