@@ -207,7 +207,10 @@ final class Relay {
     }
 
     void fresh() {
-        for (Lane l : lanes.values()) l.worked = l.denied = false;
+        for (Lane l : lanes.values()) {
+            l.worked = l.denied = false;
+            l.coolUntil = 0;
+        }
     }
 
     // 多个号：当前号的登录信息就是 prefs 里这几项；存起来的其它号放在「<转接>Saved」里，切换时原样搬进搬出

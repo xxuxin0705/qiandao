@@ -191,7 +191,7 @@ final class Playground implements Relay.Channel {
             public void onPageFinished(WebView view, String url) {
                 if (view != web || started || !"aistudio.google.com".equals(Uri.parse(url).getHost())) return;
                 started = true;
-                view.evaluateJavascript(script + ";__pg.start()", null);
+                view.evaluateJavascript("window.__pgUser='" + relay.prefs.getString("pgUser", "0") + "';" + script + ";__pg.start()", null);
             }
         });
         WebView mine = web;
