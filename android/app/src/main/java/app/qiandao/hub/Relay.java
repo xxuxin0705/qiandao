@@ -332,8 +332,29 @@ final class Relay {
     }
 
     // 一份 Cookie 里登着好几个谷歌号：按谷歌给的顺序，第几个就是 authuser 几；当前号以外的都存进列表，返回新加了几个
-    synchronized int expand(String p) throws Exception {
-        if (!p.equals("pg") && !p.equals("web")) return 0;
+    synchronized int expand(String p, List<String> emails) throws Exception {
+        JSONArray list = saved(p);
+        Set<String> have = new HashSet<>();
+        have.add(email(p));
+        for (int i = 0; i < list.length(); i++) have.add(list.optJSONObject(i).optString("email"));
+        String box = prefs.getString(p + "Profile", p);
+        int added = 0;
+        for (int i = 0; i < emails.size(); i++) {
+            if (have.contains(emails.get(i))) continue;
+            JSONObject a = new JSONObject();
+            for (String k : keys(p)) if (prefs.contains(k)) a.put(k, prefs.getString(k, null));
+            a.put("email", emails.get(i)).put(p + "Email", emails.get(i)).put(p + "Profile", box).put(p + "User", String.valueOf(i));
+            list.put(a);
+            added++;
+        }
+        prefs.edit().putString(p + "Saved", list.toString()).commit();
+        return added;
+    }
+
+    // 页面上读不到邮箱时，去谷歌账号列表里按「第几个号」认出当前号；顺带返回整个列表
+    List<String> accounts(String p) throws Exception {
+        List<String> emails = new ArrayList<>();
+        if (!p.equals("pg") && !p.equals("web")) return emails;
         String box = prefs.getString(p + "Profile", p);
         // 在这个号自己的 Cookie 盒子里开个隐形网页去问：普通联网请求会被 Capacitor 自动塞进默认盒子的 Cookie
         java.util.concurrent.CompletableFuture<String> got = new java.util.concurrent.CompletableFuture<>();
@@ -360,23 +381,13 @@ final class Relay {
             });
         }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"([^\"\\s@]+@[^\"\\s]+)\"").matcher(text);
-        List<String> emails = new ArrayList<>();
         while (m.find()) if (!emails.contains(m.group(1))) emails.add(m.group(1));
-        JSONArray list = saved(p);
-        Set<String> have = new HashSet<>();
-        have.add(email(p));
-        for (int i = 0; i < list.length(); i++) have.add(list.optJSONObject(i).optString("email"));
-        int added = 0;
-        for (int i = 0; i < emails.size(); i++) {
-            if (have.contains(emails.get(i))) continue;
-            JSONObject a = new JSONObject();
-            for (String k : keys(p)) if (prefs.contains(k)) a.put(k, prefs.getString(k, null));
-            a.put("email", emails.get(i)).put(p + "Email", emails.get(i)).put(p + "Profile", box).put(p + "User", String.valueOf(i));
-            list.put(a);
-            added++;
+        synchronized (this) {
+            String cur = email(p);
+            int me = Integer.parseInt(prefs.getString(p + "User", "0"));
+            if (cur != null && !cur.contains("@") && me < emails.size()) prefs.edit().putString(p + "Email", emails.get(me)).commit();
         }
-        prefs.edit().putString(p + "Saved", list.toString()).commit();
-        return added;
+        return emails;
     }
 
     void start() throws IOException {
@@ -489,9 +500,11 @@ final class Relay {
 
     final ArrayDeque<JSONObject> log = new ArrayDeque<>();
 
-    private void note(String model, boolean ok, String detail) throws Exception {
+    private void note(String model, boolean ok, String detail, CharSequence reply) throws Exception {
         synchronized (log) {
-            log.addFirst(new JSONObject().put("t", System.currentTimeMillis() / 1000).put("model", model).put("ok", ok).put("detail", detail));
+            JSONObject l = new JSONObject().put("t", System.currentTimeMillis() / 1000).put("model", model).put("ok", ok).put("detail", detail);
+            if (reply != null && reply.length() > 0) l.put("reply", reply.length() > 20000 ? reply.subSequence(0, 20000) + "\n……（后面太长没存）" : reply.toString());
+            log.addFirst(l);
             if (log.size() > 100) log.removeLast();
         }
     }
@@ -502,14 +515,14 @@ final class Relay {
         for (Channel c : channels) if (c.ready() && c.owns(model)) channel = c;
         if (channel == null) {
             String m = "没有这个模型，或者对应的账号还没登录：" + model;
-            note(model, false, m);
+            note(model, false, m, null);
             Sink.error(out, 404, m);
             return;
         }
         int cap = prefs.getInt("cap", 50);
         if (cap > 0 && spent(channel.who(), false) >= cap) {
             String m = "这个号今天已经用了 " + cap + " 次，到每日上限了，明天再用（上限可以在订阅转接里调）";
-            note(model, false, m);
+            note(model, false, m, null);
             Sink.error(out, 429, m);
             return;
         }
@@ -517,7 +530,7 @@ final class Relay {
         long wait = lane.coolUntil - System.currentTimeMillis();
         if (wait > 0) {
             String m = "额度用完了，" + (wait / 60000 + 1) + " 分钟后再试";
-            note(model, false, m);
+            note(model, false, m, null);
             Sink.error(out, 429, m);
             return;
         }
@@ -534,11 +547,11 @@ final class Relay {
             try {
                 channel.chat(req, sink);
                 sink.finish();
-                note(model, true, "回复 " + sink.chars + " 字 · " + (System.currentTimeMillis() - begin) / 1000 + " 秒");
+                note(model, true, "回复 " + sink.text.length() + " 字 · " + (System.currentTimeMillis() - begin) / 1000 + " 秒", sink.text);
                 lane.worked = true;
                 lane.denied = false;
             } catch (Upstream e) {
-                note(model, false, e.getMessage());
+                note(model, false, e.getMessage(), sink.text);
                 if (e.code == 429) lane.coolUntil = System.currentTimeMillis() + Math.max(e.retryMs, 60000);
                 // 这个号还没成功过就 403：多半是整个号的问题，标在号上，不藏模型
                 if (e.code == 403 && !lane.worked) lane.denied = true;
@@ -550,7 +563,7 @@ final class Relay {
                 }
                 sink.fail(e.code, e.getMessage());
             } catch (Exception e) {
-                note(model, false, "连不上：" + e.getMessage());
+                note(model, false, "连不上：" + e.getMessage(), sink.text);
                 sink.fail(502, "连不上：" + e.getMessage());
             }
         } finally {
@@ -564,7 +577,6 @@ final class Relay {
         final String model, id = "chatcmpl-" + System.nanoTime();
         final StringBuilder text = new StringBuilder(), think = new StringBuilder();
         String finish = "stop";
-        int chars;
         private boolean started;
 
         Sink(OutputStream out, boolean stream, String model) {
@@ -602,12 +614,9 @@ final class Relay {
         }
 
         void delta(String content, String reasoning) throws Exception {
-            if (content != null) chars += content.length();
-            if (!stream) {
-                if (content != null) text.append(content);
-                if (reasoning != null) think.append(reasoning);
-                return;
-            }
+            if (content != null) text.append(content);
+            if (reasoning != null) think.append(reasoning);
+            if (!stream) return;
             if (!started) {
                 head(out, 200, "text/event-stream");
                 started = true;

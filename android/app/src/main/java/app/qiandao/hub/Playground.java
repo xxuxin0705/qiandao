@@ -2,6 +2,7 @@ package app.qiandao.hub;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -214,8 +215,17 @@ final class Playground implements Relay.Channel {
         if (type.equals("ready")) {
             String root = m.getString(2);
             catalog(new JSONArray(root));
-            relay.prefs.edit().putString("pgModels", root).putString("pgEmail", m.getString(1).isEmpty() ? "已登录" : m.getString(1)).apply();
+            SharedPreferences.Editor e = relay.prefs.edit().putString("pgModels", root);
+            if (!m.getString(1).isEmpty()) e.putString("pgEmail", m.getString(1));
+            e.apply();
             ready = true;
+            String me = email();
+            if (me != null && !me.contains("@")) new Thread(() -> {
+                try {
+                    relay.accounts("pg");
+                } catch (Exception ignored) {
+                }
+            }).start();
             main.post(() -> {
                 if (waiting != null) waiting.accept(null);
                 waiting = null;

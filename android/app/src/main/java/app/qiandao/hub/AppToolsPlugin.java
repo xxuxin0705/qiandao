@@ -184,11 +184,17 @@ public class AppToolsPlugin extends Plugin {
             }
             // 问谷歌要账号列表要联网，不能放在主线程
             new Thread(() -> {
-                String dup = r.dedupe(prov);
+                java.util.List<String> emails = null;
                 int more = 0;
                 String fail = null;
                 try {
-                    more = r.expand(prov);
+                    emails = r.accounts(prov);
+                } catch (Exception e) {
+                    fail = String.valueOf(e);
+                }
+                String dup = r.dedupe(prov);
+                try {
+                    if (emails != null) more = r.expand(prov, emails);
                 } catch (Exception e) {
                     fail = String.valueOf(e);
                 }
