@@ -500,9 +500,10 @@ final class Relay {
 
     final ArrayDeque<JSONObject> log = new ArrayDeque<>();
 
-    private void note(String model, boolean ok, String detail, CharSequence reply) throws Exception {
+    private void note(Channel c, String model, boolean ok, String detail, CharSequence reply) throws Exception {
         synchronized (log) {
             JSONObject l = new JSONObject().put("t", System.currentTimeMillis() / 1000).put("model", model).put("ok", ok).put("detail", detail);
+            if (c != null) l.put("who", c.who().substring(c.who().indexOf(':') + 1));
             if (reply != null && reply.length() > 0) l.put("reply", reply.length() > 20000 ? reply.subSequence(0, 20000) + "\n……（后面太长没存）" : reply.toString());
             log.addFirst(l);
             if (log.size() > 100) log.removeLast();
@@ -515,14 +516,14 @@ final class Relay {
         for (Channel c : channels) if (c.ready() && c.owns(model)) channel = c;
         if (channel == null) {
             String m = "没有这个模型，或者对应的账号还没登录：" + model;
-            note(model, false, m, null);
+            note(null, model, false, m, null);
             Sink.error(out, 404, m);
             return;
         }
         int cap = prefs.getInt("cap", 50);
         if (cap > 0 && spent(channel.who(), false) >= cap) {
             String m = "这个号今天已经用了 " + cap + " 次，到每日上限了，明天再用（上限可以在订阅转接里调）";
-            note(model, false, m, null);
+            note(channel, model, false, m, null);
             Sink.error(out, 429, m);
             return;
         }
@@ -530,7 +531,7 @@ final class Relay {
         long wait = lane.coolUntil - System.currentTimeMillis();
         if (wait > 0) {
             String m = "额度用完了，" + (wait / 60000 + 1) + " 分钟后再试";
-            note(model, false, m, null);
+            note(channel, model, false, m, null);
             Sink.error(out, 429, m);
             return;
         }
@@ -547,11 +548,11 @@ final class Relay {
             try {
                 channel.chat(req, sink);
                 sink.finish();
-                note(model, true, "回复 " + sink.text.length() + " 字 · " + (System.currentTimeMillis() - begin) / 1000 + " 秒", sink.text);
+                note(channel, model, true, "回复 " + sink.text.length() + " 字 · " + (System.currentTimeMillis() - begin) / 1000 + " 秒", sink.text);
                 lane.worked = true;
                 lane.denied = false;
             } catch (Upstream e) {
-                note(model, false, e.getMessage(), sink.text);
+                note(channel, model, false, e.getMessage(), sink.text);
                 if (e.code == 429) lane.coolUntil = System.currentTimeMillis() + Math.max(e.retryMs, 60000);
                 // 这个号还没成功过就 403：多半是整个号的问题，标在号上，不藏模型
                 if (e.code == 403 && !lane.worked) lane.denied = true;
@@ -563,7 +564,7 @@ final class Relay {
                 }
                 sink.fail(e.code, e.getMessage());
             } catch (Exception e) {
-                note(model, false, "连不上：" + e.getMessage(), sink.text);
+                note(channel, model, false, "连不上：" + e.getMessage(), sink.text);
                 sink.fail(502, "连不上：" + e.getMessage());
             }
         } finally {

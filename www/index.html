@@ -124,6 +124,7 @@ label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 6px; 
 .log .lt { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
 .log .lt span:last-child { color: var(--sub); font-weight: 400; font-size: 12px; white-space: nowrap; }
 .log .ld { color: var(--sub); margin-top: 3px; word-break: break-all; }
+.log .la { color: var(--sub); margin-top: 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log.bad .ld { color: var(--bad); }
 .log summary { margin-top: 4px; color: var(--accent); font-size: 12px; cursor: pointer; }
 .log .lr { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--field); white-space: pre-wrap; word-break: break-word; }
@@ -1002,7 +1003,7 @@ const when = ts => { const d = new Date(ts * 1000); return pad(d.getMonth() + 1)
 async function loadLogs(s) {
   if (s.url === RELAY_URL) {
     const { list } = await relayCall('relayLogs');
-    return list.map(l => ({ bad: !l.ok, title: l.model || '调用', time: when(l.t), detail: l.detail, reply: l.reply }));
+    return list.map(l => ({ bad: !l.ok, title: l.model || '调用', time: when(l.t), detail: l.detail, reply: l.reply, who: l.who }));
   }
   const a = apiSite(s);
   if (!a) {
@@ -1036,6 +1037,12 @@ function renderLogs(list) {
     el.querySelector('.lt span').textContent = l.title;
     el.querySelector('.lt span:last-child').textContent = l.time;
     el.querySelector('.ld').textContent = l.detail;
+    if (l.who) {
+      const who = document.createElement('div');
+      who.className = 'la';
+      who.textContent = l.who;
+      el.querySelector('.lt').after(who);
+    }
     if (l.reply) {
       const more = document.createElement('details');
       more.innerHTML = '<summary>回复内容</summary><div class="lr"></div>';
