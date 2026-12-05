@@ -126,6 +126,7 @@ label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 6px; 
 .log .ld { color: var(--sub); margin-top: 3px; word-break: break-all; }
 .log .la { color: var(--sub); margin-top: 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log.bad .ld { color: var(--bad); }
+.log.live .ld { color: var(--accent); }
 .log summary { margin-top: 4px; color: var(--accent); font-size: 12px; cursor: pointer; }
 .log .lr { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--field); white-space: pre-wrap; word-break: break-word; }
 #keyBody .gtitle { margin: 14px 0 0; }
@@ -1002,8 +1003,12 @@ const pad = n => String(n).padStart(2, '0');
 const when = ts => { const d = new Date(ts * 1000); return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 async function loadLogs(s) {
   if (s.url === RELAY_URL) {
-    const { list } = await relayCall('relayLogs');
-    return list.map(l => ({ bad: !l.ok, title: l.model || '调用', time: when(l.t), detail: l.detail, reply: l.reply, who: l.who }));
+    // 已经拿到最终回复的就不再要一遍，只要新的和还在回复的
+    const old = new Map((logCache[s.id] || []).map(l => [l.id, l]));
+    const have = [...old.values()].filter(l => !l.live && l.reply).map(l => l.id);
+    const { list } = await relayCall('relayLogs', { have });
+    return list.map(l => ({ id: l.id, live: l.live, bad: !l.ok && !l.live, title: l.model || '调用', time: when(l.t), detail: l.detail, who: l.who,
+      reply: l.reply ?? old.get(l.id)?.reply }));
   }
   const a = apiSite(s);
   if (!a) {
@@ -1024,39 +1029,78 @@ function newApiLogs(items, cur) {
     : { title: l.model_name || '调用', time: when(l.created_at),
         detail: '输入 ' + (l.prompt_tokens || 0) + ' · 输出 ' + (l.completion_tokens || 0) + ' · ' + (l.use_time || 0) + ' 秒 · ' + money(cur, l.quota || 0) + (l.token_name ? ' · ' + l.token_name : '') });
 }
-function renderLogs(list) {
-  const body = document.createElement('div');
-  body.className = 'body';
-  body.id = 'logBody';
-  const shown = list.filter(l => logFilter === 'all' || (logFilter === 'bad') === !!l.bad);
-  if (!shown.length) body.innerHTML = '<div class="empty">' + (list.length ? '没有符合的记录' : '最近没有调用记录') + '</div>';
-  for (const l of shown) {
-    const el = document.createElement('div');
-    el.className = 'log' + (l.bad ? ' bad' : '');
-    el.innerHTML = '<div class="lt"><span></span><span></span></div><div class="ld"></div>';
-    el.querySelector('.lt span').textContent = l.title;
-    el.querySelector('.lt span:last-child').textContent = l.time;
-    el.querySelector('.ld').textContent = l.detail;
-    if (l.who) {
-      const who = document.createElement('div');
-      who.className = 'la';
-      who.textContent = l.who;
-      el.querySelector('.lt').after(who);
-    }
-    if (l.reply) {
-      const more = document.createElement('details');
-      more.innerHTML = '<summary>回复内容</summary><div class="lr"></div>';
-      more.lastChild.textContent = l.reply;
-      more.open = !!l.open;
-      more.ontoggle = () => { l.open = more.open; };
-      el.appendChild(more);
-    }
-    body.appendChild(el);
+const logOpen = new Set();
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+function fillLog(el, l) {
+  el.className = 'log' + (l.bad ? ' bad' : '') + (l.live ? ' live' : '');
+  setText(el.querySelector('.lt span'), l.title);
+  setText(el.querySelector('.lt span:last-child'), l.time);
+  const who = el.querySelector('.la');
+  who.hidden = !l.who;
+  setText(who, l.who || '');
+  setText(el.querySelector('.ld'), l.detail);
+  let more = el.querySelector('details');
+  if (l.reply && !more) {
+    more = document.createElement('details');
+    more.innerHTML = '<summary>回复内容</summary><div class="lr"></div>';
+    more.open = logOpen.has(el.dataset.k);
+    more.ontoggle = () => more.open ? logOpen.add(el.dataset.k) : logOpen.delete(el.dataset.k);
+    el.appendChild(more);
   }
-  body.hidden = modelTab !== 'logs';
-  $('logBody').replaceWith(body);
+  if (more) {
+    more.hidden = !l.reply;
+    const lr = more.lastChild, r = l.reply || '', had = lr.textContent;
+    if (!r.startsWith(had)) lr.textContent = r;
+    else if (r.length > had.length) lr.append(r.slice(had.length));
+  }
+}
+// 原地更新：已有的条目只改变了的字，新来的插进去，不整块重画
+function renderLogs(list) {
+  const body = $('logBody');
+  const shown = list.filter(l => logFilter === 'all' || (logFilter === 'bad') === !!l.bad);
+  if (!shown.length) {
+    const msg = list.length ? '没有符合的记录' : '最近没有调用记录';
+    if (body.children.length === 1 && body.firstChild.className === 'empty' && body.firstChild.textContent === msg) return;
+    body.innerHTML = '<div class="empty"></div>';
+    body.firstChild.textContent = msg;
+    return;
+  }
+  for (const e of [...body.children]) if (!e.classList.contains('log')) e.remove();
+  const old = new Map([...body.children].map(e => [e.dataset.k, e])), seen = {};
+  let at = body.firstElementChild;
+  for (const l of shown) {
+    const base = l.id != null ? 'r' + l.id : l.time + l.title + l.detail;
+    const k = base + '#' + (seen[base] = (seen[base] || 0) + 1);
+    let el = old.get(k);
+    old.delete(k);
+    if (!el) {
+      el = document.createElement('div');
+      el.innerHTML = '<div class="lt"><span></span><span></span></div><div class="la"></div><div class="ld"></div>';
+      el.dataset.k = k;
+    }
+    fillLog(el, l);
+    if (el === at) at = at.nextElementSibling;
+    else body.insertBefore(el, at);
+  }
+  for (const e of old.values()) e.remove();
+}
+// 本机转接的日志页开着时每秒自己更新，正在回复的那条字数一直在涨
+let logTimer = 0;
+function pollLogs(s) {
+  clearTimeout(logTimer);
+  if (s.url !== RELAY_URL) return;
+  logTimer = setTimeout(async () => {
+    if (modelSite !== s || modelTab !== 'logs' || !$('modelSheet').classList.contains('open')) return;
+    try {
+      logCache[s.id] = await loadLogs(s);
+      if (modelSite === s && modelTab === 'logs') renderLogs(logCache[s.id]);
+    } finally {
+      pollLogs(s);
+    }
+  }, 1000);
 }
 async function showLogs(s, fresh) {
+  pollLogs(s);
   if (!fresh && logCache[s.id]) return renderLogs(logCache[s.id]);
   $('logBody').innerHTML = '<div class="empty">加载中…</div>';
   try {

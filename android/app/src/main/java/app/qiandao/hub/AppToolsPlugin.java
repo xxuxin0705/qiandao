@@ -137,8 +137,14 @@ public class AppToolsPlugin extends Plugin {
     public void relayLogs(PluginCall call) {
         com.getcapacitor.JSArray list = new com.getcapacitor.JSArray();
         Relay r = Relay.running;
-        if (r != null) synchronized (r.log) {
-            for (org.json.JSONObject l : r.log) list.put(l);
+        try {
+            java.util.Set<Long> have = new java.util.HashSet<>();
+            org.json.JSONArray ids = call.getArray("have", new com.getcapacitor.JSArray());
+            for (int i = 0; i < ids.length(); i++) have.add(ids.getLong(i));
+            if (r != null) for (org.json.JSONObject l : r.logs(have)) list.put(l);
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+            return;
         }
         call.resolve(new JSObject().put("list", list));
     }

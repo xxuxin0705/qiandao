@@ -502,15 +502,49 @@ final class Relay {
     }
 
     final ArrayDeque<JSONObject> log = new ArrayDeque<>();
+    // 还在回复的那几条：日志里先占一条，回复的字数和内容随时从这里读
+    private final Map<JSONObject, Sink> live = new HashMap<>();
+    private long seq = System.currentTimeMillis();
 
-    private void note(Channel c, String model, boolean ok, String detail, CharSequence reply) throws Exception {
+    private JSONObject note(Channel c, String model, boolean ok, String detail, CharSequence reply) throws Exception {
         synchronized (log) {
-            JSONObject l = new JSONObject().put("t", System.currentTimeMillis() / 1000).put("model", model).put("ok", ok).put("detail", detail);
+            JSONObject l = new JSONObject().put("id", ++seq).put("t", System.currentTimeMillis() / 1000).put("model", model).put("ok", ok).put("detail", detail);
             if (c != null) l.put("who", c.who().substring(c.who().indexOf(':') + 1));
-            if (reply != null && reply.length() > 0) l.put("reply", reply.length() > 20000 ? reply.subSequence(0, 20000) + "\n……（后面太长没存）" : reply.toString());
+            reply(l, reply);
             log.addFirst(l);
-            if (log.size() > 100) log.removeLast();
+            if (log.size() > 100) live.remove(log.removeLast());
+            return l;
         }
+    }
+
+    private void done(JSONObject l, boolean ok, String detail, CharSequence reply) throws Exception {
+        synchronized (log) {
+            live.remove(l);
+            l.put("ok", ok).put("detail", detail);
+            reply(l, reply);
+        }
+    }
+
+    private static void reply(JSONObject l, CharSequence reply) throws Exception {
+        if (reply != null && reply.length() > 0) l.put("reply", reply.length() > 20000 ? reply.subSequence(0, 20000) + "\n……（后面太长没存）" : reply.toString());
+    }
+
+    // 给日志页的一份：have 里的是页面已经拿到最终回复的，不再重复传回复内容
+    List<JSONObject> logs(Set<Long> have) throws Exception {
+        List<JSONObject> list = new ArrayList<>();
+        synchronized (log) {
+            for (JSONObject l : log) {
+                JSONObject c = new JSONObject(l, new String[]{"id", "t", "model", "ok", "detail", "who"});
+                Sink s = live.get(l);
+                if (s != null) {
+                    int n = s.text.length();
+                    c.put("live", true).put("detail", n == 0 ? "等待回复…" : "正在回复 · 已收到 " + n + " 字");
+                    reply(c, s.text);
+                } else if (!have.contains(l.optLong("id"))) c.putOpt("reply", l.opt("reply"));
+                list.add(c);
+            }
+        }
+        return list;
     }
 
     private void chat(JSONObject req, OutputStream out) throws Exception {
@@ -548,14 +582,19 @@ final class Relay {
             spent(channel.who(), true);
             Sink sink = new Sink(out, req.optBoolean("stream"), model);
             long begin = System.currentTimeMillis();
+            JSONObject entry;
+            synchronized (log) {
+                entry = note(channel, model, true, "", null);
+                live.put(entry, sink);
+            }
             try {
                 channel.chat(req, sink);
                 sink.finish();
-                note(channel, model, true, "回复 " + sink.text.length() + " 字 · " + (System.currentTimeMillis() - begin) / 1000 + " 秒", sink.text);
+                done(entry, true, "回复 " + sink.text.length() + " 字 · " + (System.currentTimeMillis() - begin) / 1000 + " 秒", sink.text);
                 lane.worked = true;
                 lane.denied = false;
             } catch (Upstream e) {
-                note(channel, model, false, e.getMessage(), sink.text);
+                done(entry, false, e.getMessage(), sink.text);
                 if (e.code == 429) lane.coolUntil = System.currentTimeMillis() + Math.max(e.retryMs, 60000);
                 // 这个号还没成功过就 403：多半是整个号的问题，标在号上，不藏模型
                 if (e.code == 403 && !lane.worked) lane.denied = true;
@@ -567,8 +606,12 @@ final class Relay {
                 }
                 sink.fail(e.code, e.getMessage());
             } catch (Exception e) {
-                note(channel, model, false, "连不上：" + e.getMessage(), sink.text);
+                done(entry, false, "连不上：" + e.getMessage(), sink.text);
                 sink.fail(502, "连不上：" + e.getMessage());
+            } finally {
+                synchronized (log) {
+                    if (live.containsKey(entry)) done(entry, false, "中断了", sink.text);
+                }
             }
         } finally {
             lane.slots.release();
@@ -579,7 +622,7 @@ final class Relay {
         final OutputStream out;
         final boolean stream;
         final String model, id = "chatcmpl-" + System.nanoTime();
-        final StringBuilder text = new StringBuilder(), think = new StringBuilder();
+        final StringBuffer text = new StringBuffer(), think = new StringBuffer();
         String finish = "stop";
         private boolean started;
 
