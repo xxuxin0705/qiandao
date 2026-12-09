@@ -357,6 +357,7 @@ final class Playground implements Relay.Channel {
         private boolean quoted, escaped, said;
         private int finish;
         private JSONArray status;
+        private final StringBuilder odd = new StringBuilder();
 
         Stream(Relay.Sink sink) {
             this.sink = sink;
@@ -386,15 +387,21 @@ final class Playground implements Relay.Channel {
 
         private void frame(JSONArray f) throws Exception {
             JSONArray candidate = f.optJSONArray(0) == null ? null : f.getJSONArray(0).optJSONArray(0);
-            if (candidate == null) return;
+            // 没有候选回复的那一帧，多半就是谷歌说明为什么不回的
+            if (candidate == null) {
+                odd.append(f);
+                return;
+            }
             JSONArray content = candidate.optJSONArray(0), parts = content == null ? null : content.optJSONArray(0);
             for (int i = 0; parts != null && i < parts.length(); i++) {
                 JSONArray p = parts.optJSONArray(i);
                 if (p == null || !(p.opt(1) instanceof String) || p.getString(1).isEmpty()) continue;
                 boolean thought = p.optInt(12) == 1 || p.optBoolean(12);
                 if (thought) sink.delta(null, p.getString(1));
-                else sink.delta(p.getString(1), null);
-                said = true;
+                else {
+                    sink.delta(p.getString(1), null);
+                    said = true;
+                }
             }
             if (candidate.optInt(1) > 0) finish = candidate.optInt(1);
         }
@@ -405,8 +412,11 @@ final class Playground implements Relay.Channel {
                 int http = code == 8 ? 429 : code == 7 ? 403 : code == 16 ? 401 : code == 3 ? 400 : 502;
                 throw new Relay.Upstream(http, "pg 出错：" + status.optString(1), 0);
             }
+            if (!said) {
+                String why = finish == 2 ? "还没出正文就到了长度上限" : finish > 1 ? "谷歌拦下了这次回复（原因代码 " + finish + "）" : "谷歌没给回复内容";
+                throw new Relay.Upstream(502, why + (odd.length() == 0 ? "" : "：" + (odd.length() > 300 ? odd.substring(0, 300) + "…" : odd)), 0);
+            }
             if (finish == 2) sink.finish = "length";
-            else if (finish > 2 && !said) throw new Relay.Upstream(502, "谷歌拦下了这次回复（原因代码 " + finish + "）", 0);
         }
     }
 }
