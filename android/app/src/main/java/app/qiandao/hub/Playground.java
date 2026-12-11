@@ -412,7 +412,7 @@ final class Playground implements Relay.Channel {
                 int http = code == 8 ? 429 : code == 7 ? 403 : code == 16 ? 401 : code == 3 ? 400 : 502;
                 throw new Relay.Upstream(http, "pg 出错：" + status.optString(1), 0);
             }
-            if (!said) {
+            if (!said && sink.think.length() == 0) {
                 String why = finish == 2 ? "还没出正文就到了长度上限" : finish > 1 ? "谷歌拦下了这次回复（原因代码 " + finish + "）" : "谷歌没给回复内容";
                 throw new Relay.Upstream(502, why + (odd.length() == 0 ? "" : "：" + (odd.length() > 300 ? odd.substring(0, 300) + "…" : odd)), 0);
             }
